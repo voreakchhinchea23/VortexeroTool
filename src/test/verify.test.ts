@@ -1993,6 +1993,139 @@ void (async () => {
   }
 
   console.log(`✓ Test 21: Non-repeating shuffle-bag style mixer (${UNIFIED_MIX_CATALOG.length} unified styles + per-mode decks) verified.`);
+
+  // Test 22: Realistic Sandclock (Hourglass) vessel physics, 5 finishes, Digital/Flip companion modes & resource discipline
+  const {
+    SANDCLOCK_FINISHES,
+    RealisticSandclock,
+    isValidSandclockFinish,
+    resolveSandclockFinishSpec,
+  } = await import('../components/tools/productivity/DigitalClock');
+  const {
+    SANDCLOCK_MAX_FILL,
+    SANDCLOCK_NECK_Y,
+    getInnerBulbHalfWidth,
+    areaFractionToDistNorm,
+    computeSandGeometry,
+    buildGlassVesselSvgPath,
+    createSandSimulationState,
+    renderSandclockFrame,
+  } = await import('../components/tools/productivity/sandclock');
+
+  if (!RealisticSandclock || !Array.isArray(SANDCLOCK_FINISHES) || SANDCLOCK_FINISHES.length !== 5) {
+    console.error('Expected RealisticSandclock and 5 SANDCLOCK_FINISHES');
+    process.exit(1);
+  }
+
+  for (const reqFin of ['brass', 'obsidian', 'rosewood', 'emerald', 'theme'] as const) {
+    if (!isValidSandclockFinish(reqFin)) {
+      console.error(`Missing required sandclock finish: ${reqFin}`);
+      process.exit(1);
+    }
+  }
+
+  const themedFinish = resolveSandclockFinishSpec('theme', '#00f0ff', '#fcee0a', false);
+  if (themedFinish.sandMid !== '#00f0ff') {
+    console.error(`Expected theme finish sandMid #00f0ff, got ${themedFinish.sandMid}`);
+    process.exit(1);
+  }
+
+  if (
+    getInnerBulbHalfWidth(0) >= getInnerBulbHalfWidth(0.4) ||
+    getInnerBulbHalfWidth(0.4) >= getInnerBulbHalfWidth(0.8)
+  ) {
+    console.error('Hourglass inner bulb width profile failed monotonicity from neck to shoulder');
+    process.exit(1);
+  }
+
+  const d0 = areaFractionToDistNorm(0);
+  const dHalf = areaFractionToDistNorm(0.5);
+  const d1 = areaFractionToDistNorm(1);
+  if (d0 !== 0 || d1 !== 1 || dHalf <= 0 || dHalf >= 1) {
+    console.error(`Area LUT monotonicity check failed: ${d0}, ${dHalf}, ${d1}`);
+    process.exit(1);
+  }
+
+  const gHalf = computeSandGeometry(0.5, true);
+  if (
+    Math.abs(gHalf.upperFraction + gHalf.lowerFraction - SANDCLOCK_MAX_FILL) > 1e-9 ||
+    gHalf.lowerApexY <= SANDCLOCK_NECK_Y
+  ) {
+    console.error('Sand volume conservation or cone peak geometry invariant failed:', gHalf);
+    process.exit(1);
+  }
+
+  if (!buildGlassVesselSvgPath().startsWith('M ')) {
+    console.error('buildGlassVesselSvgPath did not return valid SVG path');
+    process.exit(1);
+  }
+
+  const sandMockCtx = {
+    ...mockCtx,
+    clip: () => {},
+    rect: () => {},
+    quadraticCurveTo: () => {},
+    setTransform: () => {},
+  } as unknown as CanvasRenderingContext2D;
+
+  const simState = createSandSimulationState();
+  for (const p of [0, 0.25, 0.5, 0.85, 1]) {
+    renderSandclockFrame({
+      ctx: sandMockCtx,
+      state: simState,
+      progress: p,
+      isFlowing: p < 1,
+      isFlipping: false,
+      dt: 0.016,
+      timeSec: p * 10,
+      finish: themedFinish,
+      reducedMotion: p === 1,
+    });
+  }
+
+  const sandclockComponentSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/tools/productivity/sandclock/RealisticSandclock.tsx'),
+    'utf-8'
+  );
+  const sandclockPhysicsSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/tools/productivity/sandclock/sandPhysics.ts'),
+    'utf-8'
+  );
+  const sandclockFinishesSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/tools/productivity/sandclock/finishes.ts'),
+    'utf-8'
+  );
+  for (const src of [sandclockComponentSource, sandclockPhysicsSource, sandclockFinishesSource]) {
+    if (emojiRegex.test(src)) {
+      console.error('Sandclock source module contains prohibited emoji characters');
+      process.exit(1);
+    }
+  }
+  for (const token of ['devicePixelRatio', 'visibilitychange', 'prefers-reduced-motion', 'cancelAnimationFrame', 'ResizeObserver']) {
+    if (!sandclockComponentSource.includes(token)) {
+      console.error(`RealisticSandclock.tsx missing resource discipline token: ${token}`);
+      process.exit(1);
+    }
+  }
+
+  for (const token of [
+    'mode-sandclock-btn',
+    'sandclock-companion-btn',
+    'sandclock-studio-bar',
+    'sandclock-stage-view',
+    'sandclock-paired-digital',
+    'sandclock-paired-flip',
+    'vortexero_clock_sandclock_finish',
+    'vortexero_clock_sandclock_companion',
+    '<RealisticSandclock',
+  ]) {
+    if (!digitalClockSource.includes(token)) {
+      console.error(`DigitalClock.tsx missing sandclock integration token: ${token}`);
+      process.exit(1);
+    }
+  }
+
+  console.log(`✓ Test 22: Realistic Sandclock (${SANDCLOCK_FINISHES.length} finishes, glass LUT physics, paired Digital/Flip views & resource discipline) verified.`);
   console.log('All automated verification checks PASSED successfully!');
 })().catch((err) => {
   console.error(err);

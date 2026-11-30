@@ -29,6 +29,8 @@ import {
   MousePointerClick,
   Eye,
   SlidersHorizontal,
+  Hourglass,
+  RotateCw,
 } from 'lucide-react';
 import {
   CLOCK_EDITIONS,
@@ -60,6 +62,15 @@ import {
   type EffectIntensity,
   type AmbientStyleConfig,
 } from './ambientClock';
+import {
+  SANDCLOCK_FINISHES,
+  RealisticSandclock,
+  isValidSandclockFinish,
+  resolveSandclockFinishSpec,
+  type SandclockFinish,
+  type SandclockRunMode,
+  type SandclockReadoutMode,
+} from './sandclock';
 export {
   CLOCK_EDITIONS,
   CinemaEditionGlyph,
@@ -78,6 +89,10 @@ export {
   AmbientCanvasLayer,
   AmbientStylePicker,
   getAmbientStyleConfig,
+  SANDCLOCK_FINISHES,
+  RealisticSandclock,
+  isValidSandclockFinish,
+  resolveSandclockFinishSpec,
 };
 export type {
   ClockEdition,
@@ -87,6 +102,9 @@ export type {
   AmbientStyleCategory,
   EffectIntensity,
   AmbientStyleConfig,
+  SandclockFinish,
+  SandclockRunMode,
+  SandclockReadoutMode,
 };
 
 export type ClockTheme =
@@ -139,7 +157,7 @@ export type ClockTheme =
   | 'magnetic_aurora'
   | 'starlight_touch';
 
-export type Mode = 'digital' | 'stacked' | 'radial' | 'words' | 'calendar' | 'flip' | 'analog' | 'pomodoro' | 'stopwatch';
+export type Mode = 'digital' | 'flip' | 'sandclock' | 'stacked' | 'radial' | 'words' | 'calendar' | 'analog' | 'pomodoro' | 'stopwatch';
 export type FontStyle = 'mono' | 'sans' | 'serif' | 'digital' | 'condensed' | 'minimal';
 export type ThemeCategory = 'all' | 'interactive' | 'animated' | 'cyber' | 'space' | 'warm' | 'minimal';
 export type AnalogStyle =
@@ -2026,6 +2044,7 @@ export interface FlipClockCardProps {
   isFullscreen: boolean;
   isWideFont: boolean;
   variant?: 'primary' | 'secondary';
+  compact?: boolean;
   themeConfig: ThemeStyles;
   fontClassName: string;
   animationTextClass: string;
@@ -2038,6 +2057,7 @@ export const FlipClockCard: React.FC<FlipClockCardProps> = ({
   isFullscreen,
   isWideFont,
   variant = 'primary',
+  compact = false,
   themeConfig,
   fontClassName,
   animationTextClass,
@@ -2083,40 +2103,64 @@ export const FlipClockCard: React.FC<FlipClockCardProps> = ({
   };
 
   const isSecondary = variant === 'secondary';
-  const sizeClass = isSecondary
-    ? isFullscreen
-      ? 'w-[clamp(3.5rem,min(12.5vw,16.5vh),12.5rem)] h-[clamp(4.8rem,min(17.5vw,22.5vh),17.5rem)]'
-      : 'w-16 sm:w-28 md:w-36 h-24 sm:h-36 md:h-44'
-    : isFullscreen
-      ? 'w-[clamp(4.2rem,min(17vw,22vh),17rem)] h-[clamp(5.8rem,min(24vw,30vh),24rem)]'
-      : 'w-20 sm:w-36 md:w-44 h-28 sm:h-44 md:h-52';
+  const sizeClass = compact
+    ? isSecondary
+      ? isFullscreen
+        ? 'w-[clamp(2.8rem,min(9vw,13vh),8.5rem)] h-[clamp(3.8rem,min(12.5vw,17.5vh),11.5rem)]'
+        : 'w-14 sm:w-20 md:w-24 h-20 sm:h-28 md:h-32'
+      : isFullscreen
+        ? 'w-[clamp(3.4rem,min(11.5vw,16.5vh),11.5rem)] h-[clamp(4.6rem,min(16vw,22vh),15.5rem)]'
+        : 'w-16 sm:w-24 md:w-28 h-24 sm:h-32 md:h-36'
+    : isSecondary
+      ? isFullscreen
+        ? 'w-[clamp(3.5rem,min(12.5vw,16.5vh),12.5rem)] h-[clamp(4.8rem,min(17.5vw,22.5vh),17.5rem)]'
+        : 'w-16 sm:w-28 md:w-36 h-24 sm:h-36 md:h-44'
+      : isFullscreen
+        ? 'w-[clamp(4.2rem,min(17vw,22vh),17rem)] h-[clamp(5.8rem,min(24vw,30vh),24rem)]'
+        : 'w-20 sm:w-36 md:w-44 h-28 sm:h-44 md:h-52';
 
   const flipEdition = getEditionFlipStyle(edition);
   const radiusClass = flipEdition.sharpRadius
     ? 'rounded-lg sm:rounded-xl'
-    : isSecondary
+    : isSecondary || compact
       ? isFullscreen
-        ? 'rounded-2xl sm:rounded-[2rem]'
-        : 'rounded-2xl sm:rounded-3xl'
+        ? 'rounded-2xl sm:rounded-[1.75rem]'
+        : 'rounded-xl sm:rounded-2xl'
       : isFullscreen
         ? 'rounded-3xl sm:rounded-[2.5rem]'
         : 'rounded-2xl sm:rounded-3xl';
 
-  const textSizeClass = isSecondary
-    ? isFullscreen
-      ? isWideFont
-        ? 'text-[clamp(1.45rem,min(5.8vw,7.8vh),5.8rem)]'
-        : 'text-[clamp(1.85rem,min(7.4vw,9.8vh),7.4rem)]'
-      : isWideFont
-        ? 'text-2xl sm:text-4xl md:text-5xl'
-        : 'text-3xl sm:text-6xl md:text-7xl'
-    : isFullscreen
-      ? isWideFont
-        ? 'text-[clamp(1.9rem,min(8.2vw,10.5vh),8.2rem)]'
-        : 'text-[clamp(2.4rem,min(10.2vw,13vh),10.2rem)]'
-      : isWideFont
-        ? 'text-3xl sm:text-5xl md:text-6xl'
-        : 'text-4xl sm:text-7xl md:text-8xl';
+  const textSizeClass = compact
+    ? isSecondary
+      ? isFullscreen
+        ? isWideFont
+          ? 'text-[clamp(1.2rem,min(4.2vw,6vh),4.2rem)]'
+          : 'text-[clamp(1.5rem,min(5.2vw,7.4vh),5.4rem)]'
+        : isWideFont
+          ? 'text-xl sm:text-2xl md:text-3xl'
+          : 'text-2xl sm:text-3xl md:text-4xl'
+      : isFullscreen
+        ? isWideFont
+          ? 'text-[clamp(1.5rem,min(5.4vw,7.6vh),5.4rem)]'
+          : 'text-[clamp(1.85rem,min(6.8vw,9.2vh),7rem)]'
+        : isWideFont
+          ? 'text-2xl sm:text-3xl md:text-4xl'
+          : 'text-3xl sm:text-4xl md:text-5xl'
+    : isSecondary
+      ? isFullscreen
+        ? isWideFont
+          ? 'text-[clamp(1.45rem,min(5.8vw,7.8vh),5.8rem)]'
+          : 'text-[clamp(1.85rem,min(7.4vw,9.8vh),7.4rem)]'
+        : isWideFont
+          ? 'text-2xl sm:text-4xl md:text-5xl'
+          : 'text-3xl sm:text-6xl md:text-7xl'
+      : isFullscreen
+        ? isWideFont
+          ? 'text-[clamp(1.9rem,min(8.2vw,10.5vh),8.2rem)]'
+          : 'text-[clamp(2.4rem,min(10.2vw,13vh),10.2rem)]'
+        : isWideFont
+          ? 'text-3xl sm:text-5xl md:text-6xl'
+          : 'text-4xl sm:text-7xl md:text-8xl';
 
   const editionDigitFx = flipEdition.digitFx;
   const editionCardAura = flipEdition.cardAura;
@@ -12590,6 +12634,36 @@ export const DigitalClock: React.FC = () => {
   const [swIsRunning, setSwIsRunning] = useState(false);
   const [swLaps, setSwLaps] = useState<LapItem[]>([]);
 
+  // Sandclock (Hourglass) state
+  const [sandclockFinish, setSandclockFinish] = useState<SandclockFinish>(() => {
+    const saved = localStorage.getItem('vortexero_clock_sandclock_finish');
+    return isValidSandclockFinish(saved) ? saved : 'brass';
+  });
+  const [sandclockRunMode, setSandclockRunMode] = useState<SandclockRunMode>(() => {
+    const saved = localStorage.getItem('vortexero_clock_sandclock_mode');
+    return saved === 'hour' || saved === 'timer' ? saved : 'minute';
+  });
+  const [sandclockReadout, setSandclockReadout] = useState<SandclockReadoutMode>(() => {
+    const saved = localStorage.getItem('vortexero_clock_sandclock_readout');
+    return saved === 'flip' || saved === 'minimal' ? saved : 'digital';
+  });
+  const [sandclockCompanion, setSandclockCompanion] = useState<boolean>(() => {
+    return localStorage.getItem('vortexero_clock_sandclock_companion') === 'true';
+  });
+  const [sandclockDurationSec, setSandclockDurationSec] = useState<number>(() => {
+    const raw = Number(localStorage.getItem('vortexero_clock_sandclock_duration'));
+    return Number.isFinite(raw) && raw >= 30 && raw <= 7200 ? raw : 300;
+  });
+  const [sandclockRemainMs, setSandclockRemainMs] = useState<number>(() => {
+    const raw = Number(localStorage.getItem('vortexero_clock_sandclock_duration'));
+    const dur = Number.isFinite(raw) && raw >= 30 && raw <= 7200 ? raw : 300;
+    return dur * 1000;
+  });
+  const [sandclockRunning, setSandclockRunning] = useState<boolean>(false);
+  const [sandclockFlipCount, setSandclockFlipCount] = useState<number>(0);
+  const sandclockEndAtRef = useRef<number>(0);
+  const lastSandclockMinuteRef = useRef<number>(Math.floor(Date.now() / 60000));
+
   const containerRef = useRef<HTMLDivElement>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
@@ -12693,6 +12767,39 @@ export const DigitalClock: React.FC = () => {
   useEffect(() => {
     localStorage.setItem('vortexero_clock_distraction_free', String(distractionFree));
   }, [distractionFree]);
+
+  useEffect(() => {
+    localStorage.setItem('vortexero_clock_sandclock_finish', sandclockFinish);
+  }, [sandclockFinish]);
+
+  useEffect(() => {
+    localStorage.setItem('vortexero_clock_sandclock_mode', sandclockRunMode);
+  }, [sandclockRunMode]);
+
+  useEffect(() => {
+    localStorage.setItem('vortexero_clock_sandclock_readout', sandclockReadout);
+  }, [sandclockReadout]);
+
+  useEffect(() => {
+    localStorage.setItem('vortexero_clock_sandclock_companion', String(sandclockCompanion));
+  }, [sandclockCompanion]);
+
+  useEffect(() => {
+    localStorage.setItem('vortexero_clock_sandclock_duration', String(sandclockDurationSec));
+  }, [sandclockDurationSec]);
+
+  useEffect(() => {
+    if (sandclockRunMode !== 'timer' || !sandclockRunning) return;
+    const id = setInterval(() => {
+      const remain = Math.max(0, sandclockEndAtRef.current - Date.now());
+      setSandclockRemainMs(remain);
+      if (remain <= 0) {
+        setSandclockRunning(false);
+        playChimeSound(784, 0.9);
+      }
+    }, 200);
+    return () => clearInterval(id);
+  }, [sandclockRunMode, sandclockRunning, soundEnabled]);
 
   const scheduleControlsAutoDim = useCallback(() => {
     if (idleTimerRef.current) {
@@ -13053,6 +13160,7 @@ export const DigitalClock: React.FC = () => {
 
   const prevFlipAudioRef = useRef({
     mode,
+    sandclockReadout,
     hoursStr,
     minutesStr,
     secondsStr,
@@ -13061,21 +13169,31 @@ export const DigitalClock: React.FC = () => {
 
   useEffect(() => {
     const prev = prevFlipAudioRef.current;
-    prevFlipAudioRef.current = { mode, hoursStr, minutesStr, secondsStr, showSeconds };
+    prevFlipAudioRef.current = {
+      mode,
+      sandclockReadout,
+      hoursStr,
+      minutesStr,
+      secondsStr,
+      showSeconds,
+    };
+    const isFlipActive = mode === 'flip' || (mode === 'sandclock' && sandclockReadout === 'flip');
+    const wasFlipActive =
+      prev.mode === 'flip' || (prev.mode === 'sandclock' && prev.sandclockReadout === 'flip');
     const digitChanged =
       prev.hoursStr !== hoursStr ||
       prev.minutesStr !== minutesStr ||
       (showSeconds && prev.secondsStr !== secondsStr);
     if (
-      mode === 'flip' &&
-      prev.mode === 'flip' &&
+      isFlipActive &&
+      wasFlipActive &&
       prev.showSeconds === showSeconds &&
       digitChanged &&
       soundEnabled
     ) {
       playFlipSound();
     }
-  }, [mode, hoursStr, minutesStr, secondsStr, showSeconds, soundEnabled]);
+  }, [mode, sandclockReadout, hoursStr, minutesStr, secondsStr, showSeconds, soundEnabled]);
 
   // Format Date
   const dateStr = displayTime.toLocaleDateString(undefined, {
@@ -13097,6 +13215,119 @@ export const DigitalClock: React.FC = () => {
   // Base Seconds / Minutes values used by Radial Gauge & Dial progress
   const secValue = displayTime.getSeconds();
   const minValue = displayTime.getMinutes();
+
+  // Sandclock automatic turnover on minute / hour rollovers
+  useEffect(() => {
+    const bucket = Math.floor(currentTime.getTime() / 60000);
+    if (bucket !== lastSandclockMinuteRef.current) {
+      lastSandclockMinuteRef.current = bucket;
+      const isSandclockVisible =
+        mode === 'sandclock' || (sandclockCompanion && (mode === 'digital' || mode === 'flip'));
+      const effectiveCycle = mode === 'sandclock' ? sandclockRunMode : 'minute';
+      if (
+        isSandclockVisible &&
+        (effectiveCycle === 'minute' || (effectiveCycle === 'hour' && minValue === 0))
+      ) {
+        setSandclockFlipCount((c) => c + 1);
+      }
+    }
+  }, [currentTime, mode, sandclockCompanion, sandclockRunMode, minValue]);
+
+  const handleSelectSandclockDuration = (sec: number) => {
+    setSandclockRunMode('timer');
+    setSandclockDurationSec(sec);
+    setSandclockRemainMs(sec * 1000);
+    sandclockEndAtRef.current = 0;
+    setSandclockRunning(false);
+    setSandclockFlipCount((c) => c + 1);
+  };
+
+  const handleToggleSandclockTimer = () => {
+    if (sandclockRunMode !== 'timer') {
+      setSandclockRunMode('timer');
+      const totalMs = sandclockDurationSec * 1000;
+      setSandclockRemainMs(totalMs);
+      sandclockEndAtRef.current = Date.now() + totalMs;
+      setSandclockRunning(true);
+      setSandclockFlipCount((c) => c + 1);
+      return;
+    }
+    if (sandclockRunning) {
+      const rem = Math.max(0, sandclockEndAtRef.current - Date.now());
+      setSandclockRemainMs(rem);
+      setSandclockRunning(false);
+    } else {
+      const startFrom = sandclockRemainMs <= 150 ? sandclockDurationSec * 1000 : sandclockRemainMs;
+      setSandclockRemainMs(startFrom);
+      sandclockEndAtRef.current = Date.now() + startFrom;
+      setSandclockRunning(true);
+      if (sandclockRemainMs <= 150) {
+        setSandclockFlipCount((c) => c + 1);
+      }
+    }
+  };
+
+  const handleResetSandclockTimer = () => {
+    setSandclockRunning(false);
+    sandclockEndAtRef.current = 0;
+    setSandclockRemainMs(sandclockDurationSec * 1000);
+    setSandclockFlipCount((c) => c + 1);
+  };
+
+  const handleFlipSandclock = () => {
+    setSandclockFlipCount((c) => c + 1);
+    if (soundEnabled) playTickSound();
+    if (mode === 'sandclock' && sandclockRunMode === 'timer') {
+      const totalMs = sandclockDurationSec * 1000;
+      const currentRem = sandclockRunning
+        ? Math.max(0, sandclockEndAtRef.current - Date.now())
+        : sandclockRemainMs;
+      const flippedRem = currentRem <= 150 ? totalMs : Math.max(1000, totalMs - currentRem);
+      setSandclockRemainMs(flippedRem);
+      sandclockEndAtRef.current = Date.now() + flippedRem;
+      if (!sandclockRunning) {
+        setSandclockRunning(true);
+      }
+    }
+  };
+
+  const effectiveSandRunMode: SandclockRunMode = mode === 'sandclock' ? sandclockRunMode : 'minute';
+  const sandclockStaticProgress =
+    effectiveSandRunMode === 'minute'
+      ? (secValue + 0.5) / 60
+      : effectiveSandRunMode === 'hour'
+        ? (minValue * 60 + secValue) / 3600
+        : sandclockDurationSec > 0
+          ? Math.max(0, Math.min(1, 1 - sandclockRemainMs / (sandclockDurationSec * 1000)))
+          : 0;
+
+  const getSandclockLiveProgress = useMemo<(() => number) | undefined>(() => {
+    if (effectiveSandRunMode === 'minute') {
+      return () => (Date.now() % 60000) / 60000;
+    }
+    if (effectiveSandRunMode === 'hour') {
+      const baseMs = (minValue * 60 + secValue) * 1000;
+      const snapshotNow = currentTime.getTime();
+      return () => {
+        const subMs = Math.max(0, Math.min(999, Date.now() - snapshotNow));
+        return Math.min(1, (baseMs + subMs) / 3600000);
+      };
+    }
+    if (sandclockRunning) {
+      const totalMs = Math.max(1000, sandclockDurationSec * 1000);
+      return () => {
+        const rem = Math.max(0, sandclockEndAtRef.current - Date.now());
+        return Math.max(0, Math.min(1, 1 - rem / totalMs));
+      };
+    }
+    return undefined;
+  }, [effectiveSandRunMode, minValue, secValue, currentTime, sandclockRunning, sandclockDurationSec]);
+
+  const sandclockIsFlowing =
+    effectiveSandRunMode !== 'timer' || (sandclockRunning && sandclockRemainMs > 0);
+  const sandRemainTotalSec = Math.max(0, Math.ceil(sandclockRemainMs / 1000));
+  const sandRemainMinStr = Math.floor(sandRemainTotalSec / 60).toString().padStart(2, '0');
+  const sandRemainSecStr = (sandRemainTotalSec % 60).toString().padStart(2, '0');
 
   // Font styling class helper (returns non-conflicting family, weight, and tracking classes)
   const getFontFamilyClass = (compact = false) => {
@@ -13709,6 +13940,25 @@ export const DigitalClock: React.FC = () => {
                 Digital
               </button>
               <button
+                onClick={() => setMode('flip')}
+                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  mode === 'flip' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Flip Clock
+              </button>
+              <button
+                onClick={() => setMode('sandclock')}
+                data-testid="mode-sandclock-btn"
+                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                  mode === 'sandclock' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                }`}
+                title="Realistic 3D Animated Hourglass Sandclock with paired Digital & Flip Clock readout"
+              >
+                <Hourglass size={13} />
+                <span>Sandclock</span>
+              </button>
+              <button
                 onClick={() => setMode('stacked')}
                 className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                   mode === 'stacked' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
@@ -13743,14 +13993,6 @@ export const DigitalClock: React.FC = () => {
                 title="Executive Desk Station with calendar month grid & year progress"
               >
                 Desk Station
-              </button>
-              <button
-                onClick={() => setMode('flip')}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-                  mode === 'flip' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                Flip Clock
               </button>
               <button
                 onClick={() => setMode('analog')}
@@ -13983,7 +14225,7 @@ export const DigitalClock: React.FC = () => {
           </div>
 
           {/* Mode Specific Options Bar */}
-          {['digital', 'stacked', 'radial', 'words', 'calendar', 'flip', 'analog'].includes(mode) ? (
+          {['digital', 'flip', 'sandclock', 'stacked', 'radial', 'words', 'calendar', 'analog'].includes(mode) ? (
             <div className="flex flex-wrap items-center justify-between gap-3 px-2">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
                 <button
@@ -14042,6 +14284,24 @@ export const DigitalClock: React.FC = () => {
                 >
                   Aura Glow
                 </button>
+
+                {(mode === 'digital' || mode === 'flip') && (
+                  <button
+                    type="button"
+                    data-testid="sandclock-companion-btn"
+                    onClick={() => setSandclockCompanion((prev) => !prev)}
+                    aria-pressed={sandclockCompanion}
+                    className={`px-3 py-1.5 rounded-xl border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                      sandclockCompanion
+                        ? 'bg-amber-500/15 border-amber-500/60 text-amber-600 dark:text-amber-300 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                    }`}
+                    title="Show or hide an animated realistic sandclock beside the clock"
+                  >
+                    <Hourglass size={13} />
+                    <span>+ Sandclock</span>
+                  </button>
+                )}
 
                 {/* Dynamic Animation FX Selector */}
                 <div className="flex flex-wrap items-center gap-1.5 max-w-full">
@@ -14447,6 +14707,190 @@ export const DigitalClock: React.FC = () => {
                 </button>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Sandclock Studio Bar (shown when mode === 'sandclock') */}
+      {mode === 'sandclock' && (
+        <div
+          data-testid="sandclock-studio-bar"
+          className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800/80 backdrop-blur-xl shadow-xs flex flex-col gap-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 shrink-0">
+                <Hourglass size={13} className="text-amber-500" />
+                Sandclock Studio
+              </span>
+              <span className="hidden lg:inline-block text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate border-l border-slate-200 dark:border-slate-700 pl-2">
+                {SANDCLOCK_FINISHES.find((f) => f.id === sandclockFinish)?.tagline}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 ml-auto">
+              {/* Paired Readout Mode Beside Sandclock */}
+              <div
+                className="flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold"
+                title="Clock readout displayed beside the realistic hourglass"
+              >
+                <button
+                  type="button"
+                  data-testid="sandclock-readout-digital"
+                  onClick={() => setSandclockReadout('digital')}
+                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                    sandclockReadout === 'digital'
+                      ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
+                  }`}
+                >
+                  Digital
+                </button>
+                <button
+                  type="button"
+                  data-testid="sandclock-readout-flip"
+                  onClick={() => setSandclockReadout('flip')}
+                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                    sandclockReadout === 'flip'
+                      ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
+                  }`}
+                >
+                  Flip Clock
+                </button>
+                <button
+                  type="button"
+                  data-testid="sandclock-readout-minimal"
+                  onClick={() => setSandclockReadout('minimal')}
+                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                    sandclockReadout === 'minimal'
+                      ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
+                  }`}
+                >
+                  Glass Only
+                </button>
+              </div>
+
+              {/* Cycle Timing Mode */}
+              <div
+                className="flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold"
+                title="Choose real-time clock sync or standalone hourglass countdown"
+              >
+                <button
+                  type="button"
+                  data-testid="sandclock-mode-minute"
+                  onClick={() => {
+                    setSandclockRunMode('minute');
+                    setSandclockRunning(false);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                    sandclockRunMode === 'minute'
+                      ? 'bg-white dark:bg-slate-700 shadow-xs text-amber-600 dark:text-amber-300'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
+                  }`}
+                >
+                  1m Clock
+                </button>
+                <button
+                  type="button"
+                  data-testid="sandclock-mode-hour"
+                  onClick={() => {
+                    setSandclockRunMode('hour');
+                    setSandclockRunning(false);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                    sandclockRunMode === 'hour'
+                      ? 'bg-white dark:bg-slate-700 shadow-xs text-amber-600 dark:text-amber-300'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
+                  }`}
+                >
+                  1h Cycle
+                </button>
+                <button
+                  type="button"
+                  data-testid="sandclock-mode-timer"
+                  onClick={() => setSandclockRunMode('timer')}
+                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                    sandclockRunMode === 'timer'
+                      ? 'bg-white dark:bg-slate-700 shadow-xs text-amber-600 dark:text-amber-300'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
+                  }`}
+                >
+                  Sand Timer
+                </button>
+              </div>
+
+              <button
+                type="button"
+                data-testid="sandclock-flip-btn"
+                onClick={handleFlipSandclock}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 border border-slate-700/60 text-white text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 whitespace-nowrap shadow-xs"
+                title="Physically invert the hourglass 180 degrees"
+              >
+                <RotateCw size={12} />
+                <span>Turn Over</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Finishes + Timer Durations */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
+            <div className="flex items-center gap-1.5 overflow-x-auto sm:overflow-visible sm:flex-wrap no-scrollbar pb-0.5 sm:pb-0">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-1 shrink-0">
+                Finish
+              </span>
+              {SANDCLOCK_FINISHES.map((fin) => {
+                const isActive = sandclockFinish === fin.id;
+                return (
+                  <button
+                    key={fin.id}
+                    type="button"
+                    data-sandclock-finish-btn={fin.id}
+                    onClick={() => setSandclockFinish(fin.id)}
+                    title={fin.tagline}
+                    className={`px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
+                      isActive
+                        ? 'bg-brand-600 text-white border-brand-500 shadow-sm shadow-brand-500/25'
+                        : 'bg-slate-100/90 dark:bg-slate-800/90 border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 border border-white/40 ${fin.swatchClass}`} />
+                    <span>{fin.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {sandclockRunMode === 'timer' && (
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-1 shrink-0">
+                  Duration
+                </span>
+                {[
+                  { label: '1m', sec: 60 },
+                  { label: '3m', sec: 180 },
+                  { label: '5m', sec: 300 },
+                  { label: '10m', sec: 600 },
+                  { label: '15m', sec: 900 },
+                  { label: '25m', sec: 1500 },
+                  { label: '60m', sec: 3600 },
+                ].map((preset) => (
+                  <button
+                    key={preset.sec}
+                    type="button"
+                    onClick={() => handleSelectSandclockDuration(preset.sec)}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
+                      sandclockDurationSec === preset.sec
+                        ? 'bg-amber-500 text-white border-amber-400 shadow-xs'
+                        : 'bg-slate-100/80 dark:bg-slate-800/80 border-slate-200/70 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -15018,72 +15462,124 @@ export const DigitalClock: React.FC = () => {
 
         {/* Mode 1: Digital Display Mode (Horizontal) */}
         {mode === 'digital' && (
-          <div className={`relative z-10 my-auto max-w-full px-2 flex flex-col items-center ${isFullscreen ? 'space-y-6 sm:space-y-8' : 'space-y-4'}`}>
-            {clockEdition !== 'classic' && activeEditionMeta.digitalEyebrow && (
-              <span className={`px-3.5 py-1 rounded-full text-[10px] sm:text-xs font-mono font-extrabold uppercase tracking-[0.22em] border ${themeConfig.badgeBg}`}>
-                {activeEditionMeta.digitalEyebrow}
-              </span>
-            )}
-            <div className={`flex flex-wrap items-baseline justify-center gap-1 sm:gap-3 max-w-full ${getEditionDigitFrameClass(clockEdition, isFullscreen)}`}>
-              <span
-                className={`leading-none ${getFontFamilyClass(false)} ${themeConfig.clockText} ${getAnimationTextClass()} ${
-                  clockEdition === 'invincible' ? 'italic' : ''
-                } ${
-                  isFullscreen
-                    ? showSeconds
-                      ? isWideFont
-                        ? 'text-[clamp(2.2rem,min(10.5vw,22vh),13.5rem)]'
-                        : 'text-[clamp(2.8rem,min(13.5vw,25vh),17rem)]'
-                      : isWideFont
-                        ? 'text-[clamp(3rem,min(15vw,30vh),18rem)]'
-                        : 'text-[clamp(3.8rem,min(19vw,34vh),22rem)]'
-                    : isWideFont
-                      ? 'text-4xl sm:text-6xl md:text-7xl lg:text-8xl'
-                      : 'text-5xl sm:text-7xl md:text-8xl lg:text-9xl'
-                }`}
-              >
-                {hoursStr}
-                <span className="animate-pulse opacity-90 mx-0.5 sm:mx-1">:</span>
-                {minutesStr}
-                {showSeconds && (
-                  <>
-                    <span className="animate-pulse opacity-90 mx-0.5 sm:mx-1">:</span>
-                    <span className={`opacity-90 ${
-                      isFullscreen
-                        ? isWideFont
-                          ? 'text-[clamp(1.4rem,min(6vw,13vh),7.5rem)]'
-                          : 'text-[clamp(1.8rem,min(8vw,15vh),10rem)]'
-                        : isWideFont
-                          ? 'text-2xl sm:text-4xl md:text-5xl'
-                          : 'text-3xl sm:text-5xl md:text-6xl'
-                    }`}>
-                      {secondsStr}
-                    </span>
-                  </>
-                )}
-              </span>
-
-              {!is24Hour && (
-                <span className={`font-extrabold uppercase transition-colors duration-[600ms] ${themeConfig.accent} ${
-                  isFullscreen
-                    ? 'text-[clamp(1.1rem,min(3.2vw,5.5vh),3.5rem)] ml-2 sm:ml-4'
-                    : 'text-lg sm:text-2xl md:text-3xl ml-1.5 sm:ml-2'
-                }`}>
-                  {ampm}
+          <div
+            className={`relative z-10 my-auto max-w-full px-2 flex ${
+              sandclockCompanion
+                ? 'flex-col md:flex-row items-center justify-center gap-6 sm:gap-10 md:gap-12'
+                : 'flex-col items-center'
+            }`}
+          >
+            <div className={`flex flex-col items-center max-w-full ${isFullscreen ? 'space-y-6 sm:space-y-8' : 'space-y-4'}`}>
+              {clockEdition !== 'classic' && activeEditionMeta.digitalEyebrow && (
+                <span className={`px-3.5 py-1 rounded-full text-[10px] sm:text-xs font-mono font-extrabold uppercase tracking-[0.22em] border ${themeConfig.badgeBg}`}>
+                  {activeEditionMeta.digitalEyebrow}
                 </span>
+              )}
+              <div className={`flex flex-wrap items-baseline justify-center gap-1 sm:gap-3 max-w-full ${getEditionDigitFrameClass(clockEdition, isFullscreen)}`}>
+                <span
+                  className={`leading-none ${getFontFamilyClass(false)} ${themeConfig.clockText} ${getAnimationTextClass()} ${
+                    clockEdition === 'invincible' ? 'italic' : ''
+                  } ${
+                    sandclockCompanion
+                      ? isFullscreen
+                        ? showSeconds
+                          ? isWideFont
+                            ? 'text-[clamp(2rem,min(7.8vw,17vh),10rem)]'
+                            : 'text-[clamp(2.4rem,min(9.5vw,19vh),12.5rem)]'
+                          : isWideFont
+                            ? 'text-[clamp(2.4rem,min(10vw,21vh),12.5rem)]'
+                            : 'text-[clamp(2.8rem,min(12vw,24vh),15rem)]'
+                        : isWideFont
+                          ? 'text-4xl sm:text-5xl md:text-6xl lg:text-7xl'
+                          : 'text-5xl sm:text-6xl md:text-7xl lg:text-8xl'
+                      : isFullscreen
+                        ? showSeconds
+                          ? isWideFont
+                            ? 'text-[clamp(2.2rem,min(10.5vw,22vh),13.5rem)]'
+                            : 'text-[clamp(2.8rem,min(13.5vw,25vh),17rem)]'
+                          : isWideFont
+                            ? 'text-[clamp(3rem,min(15vw,30vh),18rem)]'
+                            : 'text-[clamp(3.8rem,min(19vw,34vh),22rem)]'
+                        : isWideFont
+                          ? 'text-4xl sm:text-6xl md:text-7xl lg:text-8xl'
+                          : 'text-5xl sm:text-7xl md:text-8xl lg:text-9xl'
+                  }`}
+                >
+                  {hoursStr}
+                  <span className="animate-pulse opacity-90 mx-0.5 sm:mx-1">:</span>
+                  {minutesStr}
+                  {showSeconds && (
+                    <>
+                      <span className="animate-pulse opacity-90 mx-0.5 sm:mx-1">:</span>
+                      <span className={`opacity-90 ${
+                        sandclockCompanion
+                          ? isFullscreen
+                            ? isWideFont
+                              ? 'text-[clamp(1.25rem,min(4.6vw,10vh),5.8rem)]'
+                              : 'text-[clamp(1.5rem,min(5.8vw,12vh),7.5rem)]'
+                            : isWideFont
+                              ? 'text-2xl sm:text-3xl md:text-4xl'
+                              : 'text-3xl sm:text-4xl md:text-5xl'
+                          : isFullscreen
+                            ? isWideFont
+                              ? 'text-[clamp(1.4rem,min(6vw,13vh),7.5rem)]'
+                              : 'text-[clamp(1.8rem,min(8vw,15vh),10rem)]'
+                            : isWideFont
+                              ? 'text-2xl sm:text-4xl md:text-5xl'
+                              : 'text-3xl sm:text-5xl md:text-6xl'
+                      }`}>
+                        {secondsStr}
+                      </span>
+                    </>
+                  )}
+                </span>
+
+                {!is24Hour && (
+                  <span className={`font-extrabold uppercase transition-colors duration-[600ms] ${themeConfig.accent} ${
+                    isFullscreen
+                      ? 'text-[clamp(1.1rem,min(3.2vw,5.5vh),3.5rem)] ml-2 sm:ml-4'
+                      : 'text-lg sm:text-2xl md:text-3xl ml-1.5 sm:ml-2'
+                  }`}>
+                    {ampm}
+                  </span>
+                )}
+              </div>
+
+              {clockEdition !== 'classic' && (
+                <ClockEditionPowerMeter edition={clockEdition} progress={secProgress} isFullscreen={isFullscreen} />
+              )}
+
+              {showDate && (
+                <p className={`font-medium tracking-wide transition-colors duration-[600ms] ${themeConfig.subText || 'text-slate-400'} ${
+                  isFullscreen ? 'text-[clamp(1rem,min(2.5vw,3.8vh),2.25rem)] pt-2' : 'text-base sm:text-xl'
+                }`}>
+                  {dateStr}
+                </p>
               )}
             </div>
 
-            {clockEdition !== 'classic' && (
-              <ClockEditionPowerMeter edition={clockEdition} progress={secProgress} isFullscreen={isFullscreen} />
-            )}
-
-            {showDate && (
-              <p className={`font-medium tracking-wide transition-colors duration-[600ms] ${themeConfig.subText || 'text-slate-400'} ${
-                isFullscreen ? 'text-[clamp(1rem,min(2.5vw,3.8vh),2.25rem)] pt-2' : 'text-base sm:text-xl'
-              }`}>
-                {dateStr}
-              </p>
+            {sandclockCompanion && (
+              <div className="flex flex-col items-center gap-2 shrink-0">
+                <RealisticSandclock
+                  size="companion"
+                  progress={sandclockStaticProgress}
+                  getLiveProgress={getSandclockLiveProgress}
+                  isFlowing={sandclockIsFlowing}
+                  flipCount={sandclockFlipCount}
+                  finish={sandclockFinish}
+                  themeAccentHex={themeConfig.handSec}
+                  themeSecondaryHex={themeConfig.handMin}
+                  isLightStage={Boolean(themeConfig.isLight)}
+                  isFullscreen={isFullscreen}
+                  onFlipClick={handleFlipSandclock}
+                  title="Live 60-second realistic sandclock — click to turn over"
+                />
+                <span className={`text-[10px] font-mono uppercase tracking-[0.2em] ${
+                  themeConfig.isLight ? 'text-slate-600' : 'text-white/65'
+                }`}>
+                  {secondsStr}s / 60s
+                </span>
+              </div>
             )}
           </div>
         )}
@@ -15404,75 +15900,386 @@ export const DigitalClock: React.FC = () => {
 
         {/* Mode 3: Flip Card Clock Mode */}
         {mode === 'flip' && (
-          <div className="relative z-10 space-y-6 my-auto max-w-full">
-            <div className={`flex flex-wrap items-center justify-center ${isFullscreen ? 'gap-2 sm:gap-5' : 'gap-2 sm:gap-5'}`}>
-              {/* Hours Card */}
-              <FlipClockCard
-                value={hoursStr}
-                label="Hours"
+          <div
+            className={`relative z-10 my-auto max-w-full px-2 flex ${
+              sandclockCompanion
+                ? 'flex-col lg:flex-row items-center justify-center gap-6 sm:gap-10 lg:gap-12'
+                : 'flex-col items-center'
+            }`}
+          >
+            <div className="space-y-6 max-w-full">
+              <div className={`flex flex-wrap items-center justify-center ${
+                sandclockCompanion ? 'gap-1.5 sm:gap-3.5' : isFullscreen ? 'gap-2 sm:gap-5' : 'gap-2 sm:gap-5'
+              }`}>
+                {/* Hours Card */}
+                <FlipClockCard
+                  value={hoursStr}
+                  label="Hours"
+                  isFullscreen={isFullscreen}
+                  isWideFont={isWideFont}
+                  variant="primary"
+                  compact={sandclockCompanion}
+                  themeConfig={themeConfig}
+                  fontClassName={getFontFamilyClass(true)}
+                  animationTextClass={getAnimationTextClass()}
+                  edition={clockEdition}
+                />
+
+                <div className={`font-black animate-pulse ${themeConfig.accent} ${
+                  sandclockCompanion
+                    ? isFullscreen
+                      ? 'text-[clamp(1.4rem,min(5vw,7.5vh),4.5rem)]'
+                      : 'text-2xl sm:text-4xl'
+                    : isFullscreen
+                      ? 'text-[clamp(1.8rem,min(7vw,10vh),6.5rem)]'
+                      : 'text-3xl sm:text-6xl'
+                }`}>:</div>
+
+                {/* Minutes Card */}
+                <FlipClockCard
+                  value={minutesStr}
+                  label="Minutes"
+                  isFullscreen={isFullscreen}
+                  isWideFont={isWideFont}
+                  variant="primary"
+                  compact={sandclockCompanion}
+                  themeConfig={themeConfig}
+                  fontClassName={getFontFamilyClass(true)}
+                  animationTextClass={getAnimationTextClass()}
+                  edition={clockEdition}
+                />
+
+                {showSeconds && (
+                  <>
+                    <div className={`font-black animate-pulse ${themeConfig.accent} ${
+                      sandclockCompanion
+                        ? isFullscreen
+                          ? 'text-[clamp(1.4rem,min(5vw,7.5vh),4.5rem)]'
+                          : 'text-2xl sm:text-4xl'
+                        : isFullscreen
+                          ? 'text-[clamp(1.8rem,min(7vw,10vh),6.5rem)]'
+                          : 'text-3xl sm:text-6xl'
+                    }`}>:</div>
+                    {/* Seconds Card */}
+                    <FlipClockCard
+                      value={secondsStr}
+                      label="Seconds"
+                      isFullscreen={isFullscreen}
+                      isWideFont={isWideFont}
+                      variant="secondary"
+                      compact={sandclockCompanion}
+                      themeConfig={themeConfig}
+                      fontClassName={getFontFamilyClass(true)}
+                      animationTextClass={getAnimationTextClass()}
+                      edition={clockEdition}
+                    />
+                  </>
+                )}
+
+                {!is24Hour && (
+                  <div className="flex flex-col justify-center self-center pl-1 sm:pl-2">
+                    <span className={`font-extrabold uppercase ${themeConfig.accent} ${
+                      sandclockCompanion
+                        ? isFullscreen ? 'text-base sm:text-2xl lg:text-3xl' : 'text-sm sm:text-xl'
+                        : isFullscreen ? 'text-lg sm:text-3xl lg:text-5xl' : 'text-base sm:text-2xl'
+                    }`}>
+                      {ampm}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {showDate && (
+                <p className={`font-medium tracking-wide ${themeConfig.subText || 'text-slate-400'} ${
+                  isFullscreen ? 'text-lg sm:text-2xl pt-2' : 'text-sm sm:text-lg'
+                }`}>
+                  {dateStr}
+                </p>
+              )}
+            </div>
+
+            {sandclockCompanion && (
+              <div className="flex flex-col items-center gap-2 shrink-0">
+                <RealisticSandclock
+                  size="companion"
+                  progress={sandclockStaticProgress}
+                  getLiveProgress={getSandclockLiveProgress}
+                  isFlowing={sandclockIsFlowing}
+                  flipCount={sandclockFlipCount}
+                  finish={sandclockFinish}
+                  themeAccentHex={themeConfig.handSec}
+                  themeSecondaryHex={themeConfig.handMin}
+                  isLightStage={Boolean(themeConfig.isLight)}
+                  isFullscreen={isFullscreen}
+                  onFlipClick={handleFlipSandclock}
+                  title="Live 60-second realistic sandclock — click to turn over"
+                />
+                <span className={`text-[10px] font-mono uppercase tracking-[0.2em] ${
+                  themeConfig.isLight ? 'text-slate-600' : 'text-white/65'
+                }`}>
+                  {secondsStr}s / 60s
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Mode: Realistic 3D Hourglass Sandclock Mode */}
+        {mode === 'sandclock' && (
+          <div
+            data-testid="sandclock-stage-view"
+            className={`relative z-10 my-auto max-w-full px-2 flex ${
+              sandclockReadout === 'minimal'
+                ? 'flex-col items-center justify-center gap-5'
+                : 'flex-col md:flex-row items-center justify-center gap-7 sm:gap-10 md:gap-14'
+            }`}
+          >
+            {/* Left / Center Realistic Hourglass Vessel + Controls */}
+            <div className="flex flex-col items-center gap-4 shrink-0">
+              <RealisticSandclock
+                size="hero"
+                progress={sandclockStaticProgress}
+                getLiveProgress={getSandclockLiveProgress}
+                isFlowing={sandclockIsFlowing}
+                flipCount={sandclockFlipCount}
+                finish={sandclockFinish}
+                themeAccentHex={themeConfig.handSec}
+                themeSecondaryHex={themeConfig.handMin}
+                isLightStage={Boolean(themeConfig.isLight)}
                 isFullscreen={isFullscreen}
-                isWideFont={isWideFont}
-                variant="primary"
-                themeConfig={themeConfig}
-                fontClassName={getFontFamilyClass(true)}
-                animationTextClass={getAnimationTextClass()}
-                edition={clockEdition}
+                onFlipClick={handleFlipSandclock}
+                title="Click hourglass to physically turn over 180 degrees"
               />
 
-              <div className={`font-black animate-pulse ${themeConfig.accent} ${
-                isFullscreen ? 'text-[clamp(1.8rem,min(7vw,10vh),6.5rem)]' : 'text-3xl sm:text-6xl'
-              }`}>:</div>
+              {/* Hourglass Status & Tactile Actions */}
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {sandclockRunMode === 'timer' ? (
+                  <>
+                    <div
+                      data-testid="sandclock-timer-readout"
+                      className={`px-3 py-1.5 rounded-xl border font-mono text-xs font-extrabold tabular-nums backdrop-blur-md ${
+                        themeConfig.isLight
+                          ? 'bg-slate-900/10 border-slate-900/15 text-slate-800'
+                          : 'bg-white/10 border-white/15 text-white'
+                      }`}
+                    >
+                      {sandRemainMinStr}:{sandRemainSecStr}
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="sandclock-timer-toggle-btn"
+                      onClick={handleToggleSandclockTimer}
+                      className={`px-3.5 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-md transition-all cursor-pointer active:scale-95 ${getEditionPrimaryBtnClass(clockEdition, themeConfig.isLight)}`}
+                    >
+                      {sandclockRunning ? <Pause size={13} /> : <Play size={13} />}
+                      <span>{sandclockRunning ? 'Pause' : sandclockRemainMs <= 150 ? 'Restart' : 'Start'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="sandclock-stage-flip-btn"
+                      onClick={handleFlipSandclock}
+                      className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                        themeConfig.isLight
+                          ? 'bg-slate-900/10 hover:bg-slate-900/15 border-slate-900/15 text-slate-800'
+                          : 'bg-white/10 hover:bg-white/20 border-white/15 text-white'
+                      }`}
+                      title="Invert hourglass 180 degrees"
+                    >
+                      <RotateCw size={13} />
+                      <span>Flip</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="sandclock-timer-reset-btn"
+                      onClick={handleResetSandclockTimer}
+                      className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
+                        themeConfig.isLight
+                          ? 'bg-slate-900/10 hover:bg-slate-900/15 border-slate-900/15 text-slate-700'
+                          : 'bg-white/10 hover:bg-white/20 border-white/15 text-white'
+                      }`}
+                      title="Reset sand timer"
+                    >
+                      <RotateCcw size={13} />
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="sandclock-stage-flip-btn"
+                    onClick={handleFlipSandclock}
+                    className={`px-3.5 py-1.5 rounded-full border text-[11px] font-mono font-bold uppercase tracking-[0.18em] flex items-center gap-2 transition-all cursor-pointer active:scale-95 backdrop-blur-md ${
+                      themeConfig.isLight
+                        ? 'bg-slate-900/10 hover:bg-slate-900/15 border-slate-900/15 text-slate-800'
+                        : 'bg-white/10 hover:bg-white/15 border-white/15 text-white/90'
+                    }`}
+                    title="Click to turn hourglass 180 degrees"
+                  >
+                    <RotateCw size={12} />
+                    <span>
+                      {sandclockRunMode === 'minute'
+                        ? `1m Turn · ${secondsStr}s / 60s`
+                        : `1h Cycle · ${minutesStr}m / 60m`}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
 
-              {/* Minutes Card */}
-              <FlipClockCard
-                value={minutesStr}
-                label="Minutes"
-                isFullscreen={isFullscreen}
-                isWideFont={isWideFont}
-                variant="primary"
-                themeConfig={themeConfig}
-                fontClassName={getFontFamilyClass(true)}
-                animationTextClass={getAnimationTextClass()}
-                edition={clockEdition}
-              />
+            {/* Right / Paired Time Readout Beside Sandclock (Digital or Flip Clock) */}
+            {sandclockReadout === 'digital' && (
+              <div
+                data-testid="sandclock-paired-digital"
+                className={`flex flex-col items-center md:items-start max-w-full ${
+                  isFullscreen ? 'space-y-5 sm:space-y-6' : 'space-y-3.5'
+                }`}
+              >
+                {clockEdition !== 'classic' && activeEditionMeta.digitalEyebrow && (
+                  <span className={`px-3.5 py-1 rounded-full text-[10px] sm:text-xs font-mono font-extrabold uppercase tracking-[0.22em] border ${themeConfig.badgeBg}`}>
+                    {activeEditionMeta.digitalEyebrow}
+                  </span>
+                )}
 
-              {showSeconds && (
-                <>
-                  <div className={`font-black animate-pulse ${themeConfig.accent} ${
-                    isFullscreen ? 'text-[clamp(1.8rem,min(7vw,10vh),6.5rem)]' : 'text-3xl sm:text-6xl'
-                  }`}>:</div>
-                  {/* Seconds Card */}
+                <div className={`flex flex-wrap items-baseline justify-center md:justify-start gap-1 sm:gap-2.5 max-w-full ${getEditionDigitFrameClass(clockEdition, isFullscreen)}`}>
+                  <span
+                    className={`leading-none ${getFontFamilyClass(false)} ${themeConfig.clockText} ${getAnimationTextClass()} ${
+                      clockEdition === 'invincible' ? 'italic' : ''
+                    } ${
+                      isFullscreen
+                        ? showSeconds
+                          ? isWideFont
+                            ? 'text-[clamp(2rem,min(7.5vw,16vh),9.5rem)]'
+                            : 'text-[clamp(2.4rem,min(9.5vw,19vh),12rem)]'
+                          : isWideFont
+                            ? 'text-[clamp(2.4rem,min(9.5vw,19vh),11.5rem)]'
+                            : 'text-[clamp(2.8rem,min(11.5vw,22vh),14rem)]'
+                        : isWideFont
+                          ? 'text-4xl sm:text-5xl md:text-6xl'
+                          : 'text-5xl sm:text-6xl md:text-7xl'
+                    }`}
+                  >
+                    {hoursStr}
+                    <span className="animate-pulse opacity-90 mx-0.5 sm:mx-1">:</span>
+                    {minutesStr}
+                    {showSeconds && (
+                      <>
+                        <span className="animate-pulse opacity-90 mx-0.5 sm:mx-1">:</span>
+                        <span className={`opacity-90 ${
+                          isFullscreen
+                            ? isWideFont
+                              ? 'text-[clamp(1.25rem,min(4.5vw,9.5vh),5.5rem)]'
+                              : 'text-[clamp(1.5rem,min(5.8vw,11.5vh),7rem)]'
+                            : isWideFont
+                              ? 'text-2xl sm:text-3xl md:text-4xl'
+                              : 'text-3xl sm:text-4xl md:text-5xl'
+                        }`}>
+                          {secondsStr}
+                        </span>
+                      </>
+                    )}
+                  </span>
+
+                  {!is24Hour && (
+                    <span className={`font-extrabold uppercase transition-colors duration-[600ms] ${themeConfig.accent} ${
+                      isFullscreen
+                        ? 'text-[clamp(1rem,min(2.6vw,4.5vh),2.8rem)] ml-1.5 sm:ml-3'
+                        : 'text-base sm:text-xl md:text-2xl ml-1.5'
+                    }`}>
+                      {ampm}
+                    </span>
+                  )}
+                </div>
+
+                {clockEdition !== 'classic' && (
+                  <ClockEditionPowerMeter edition={clockEdition} progress={secProgress} isFullscreen={isFullscreen} />
+                )}
+
+                {showDate && (
+                  <p className={`font-medium tracking-wide transition-colors duration-[600ms] ${themeConfig.subText || 'text-slate-400'} ${
+                    isFullscreen ? 'text-[clamp(0.95rem,min(2.1vw,3.4vh),2rem)] pt-1' : 'text-sm sm:text-lg'
+                  }`}>
+                    {dateStr}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {sandclockReadout === 'flip' && (
+              <div
+                data-testid="sandclock-paired-flip"
+                className="flex flex-col items-center md:items-start space-y-5 max-w-full"
+              >
+                <div className={`flex flex-wrap items-center justify-center md:justify-start ${
+                  isFullscreen ? 'gap-2 sm:gap-4' : 'gap-1.5 sm:gap-3'
+                }`}>
                   <FlipClockCard
-                    value={secondsStr}
-                    label="Seconds"
+                    value={hoursStr}
+                    label="Hours"
                     isFullscreen={isFullscreen}
                     isWideFont={isWideFont}
-                    variant="secondary"
+                    variant="primary"
+                    compact={true}
                     themeConfig={themeConfig}
                     fontClassName={getFontFamilyClass(true)}
                     animationTextClass={getAnimationTextClass()}
                     edition={clockEdition}
                   />
-                </>
-              )}
 
-              {!is24Hour && (
-                <div className="flex flex-col justify-center self-center pl-1 sm:pl-2">
-                  <span className={`font-extrabold uppercase ${themeConfig.accent} ${
-                    isFullscreen ? 'text-lg sm:text-3xl lg:text-5xl' : 'text-base sm:text-2xl'
-                  }`}>
-                    {ampm}
-                  </span>
+                  <div className={`font-black animate-pulse ${themeConfig.accent} ${
+                    isFullscreen ? 'text-[clamp(1.4rem,min(5vw,7.5vh),4.5rem)]' : 'text-2xl sm:text-4xl'
+                  }`}>:</div>
+
+                  <FlipClockCard
+                    value={minutesStr}
+                    label="Minutes"
+                    isFullscreen={isFullscreen}
+                    isWideFont={isWideFont}
+                    variant="primary"
+                    compact={true}
+                    themeConfig={themeConfig}
+                    fontClassName={getFontFamilyClass(true)}
+                    animationTextClass={getAnimationTextClass()}
+                    edition={clockEdition}
+                  />
+
+                  {showSeconds && (
+                    <>
+                      <div className={`font-black animate-pulse ${themeConfig.accent} ${
+                        isFullscreen ? 'text-[clamp(1.4rem,min(5vw,7.5vh),4.5rem)]' : 'text-2xl sm:text-4xl'
+                      }`}>:</div>
+                      <FlipClockCard
+                        value={secondsStr}
+                        label="Seconds"
+                        isFullscreen={isFullscreen}
+                        isWideFont={isWideFont}
+                        variant="secondary"
+                        compact={true}
+                        themeConfig={themeConfig}
+                        fontClassName={getFontFamilyClass(true)}
+                        animationTextClass={getAnimationTextClass()}
+                        edition={clockEdition}
+                      />
+                    </>
+                  )}
+
+                  {!is24Hour && (
+                    <div className="flex flex-col justify-center self-center pl-1 sm:pl-2">
+                      <span className={`font-extrabold uppercase ${themeConfig.accent} ${
+                        isFullscreen ? 'text-base sm:text-2xl lg:text-3xl' : 'text-sm sm:text-xl'
+                      }`}>
+                        {ampm}
+                      </span>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
 
-            {showDate && (
-              <p className={`font-medium tracking-wide ${themeConfig.subText || 'text-slate-400'} ${
-                isFullscreen ? 'text-lg sm:text-2xl pt-2' : 'text-sm sm:text-lg'
-              }`}>
-                {dateStr}
-              </p>
+                {showDate && (
+                  <p className={`font-medium tracking-wide ${themeConfig.subText || 'text-slate-400'} ${
+                    isFullscreen ? 'text-lg sm:text-2xl pt-1' : 'text-sm sm:text-lg'
+                  }`}>
+                    {dateStr}
+                  </p>
+                )}
+              </div>
             )}
           </div>
         )}
