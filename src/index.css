@@ -1279,6 +1279,20 @@
   will-change: transform, opacity;
 }
 
+@keyframes ambient-crossfade-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.animate-ambient-crossfade {
+  animation: ambient-crossfade-in 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-bg-aurora-a,
   .animate-bg-aurora-b,
@@ -1312,6 +1326,10 @@
   .clock-touch-ripple,
   .clock-touch-spark {
     animation: none !important;
+  }
+  .animate-ambient-crossfade {
+    animation: none !important;
+    opacity: 1 !important;
   }
   .clock-bg-parallax {
     transform: none !important;

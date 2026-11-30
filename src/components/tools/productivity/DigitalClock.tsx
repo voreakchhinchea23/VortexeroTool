@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useId, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useId, useMemo, useCallback } from 'react';
 import {
   Clock,
   Maximize,
@@ -27,6 +27,8 @@ import {
   Power,
   Timer,
   MousePointerClick,
+  Eye,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   CLOCK_EDITIONS,
@@ -42,6 +44,22 @@ import {
   getEditionCalendarPanelClass,
   getEditionPrimaryBtnClass,
 } from './clockEditions';
+import {
+  AMBIENT_STYLES,
+  AMBIENT_STYLE_CATEGORIES,
+  EFFECT_INTENSITY_OPTIONS,
+  AMBIENT_EFFECT_REGISTRY,
+  AmbientBackdropLayer,
+  AmbientCanvasLayer,
+  AmbientStylePicker,
+  getAmbientStyleConfig,
+  isValidAmbientStyleId,
+  isValidEffectIntensity,
+  type AmbientStyleId,
+  type AmbientStyleCategory,
+  type EffectIntensity,
+  type AmbientStyleConfig,
+} from './ambientClock';
 export {
   CLOCK_EDITIONS,
   CinemaEditionGlyph,
@@ -52,8 +70,24 @@ export {
   getEditionFlipStyle,
   getEditionCalendarPanelClass,
   getEditionPrimaryBtnClass,
+  AMBIENT_STYLES,
+  AMBIENT_STYLE_CATEGORIES,
+  EFFECT_INTENSITY_OPTIONS,
+  AMBIENT_EFFECT_REGISTRY,
+  AmbientBackdropLayer,
+  AmbientCanvasLayer,
+  AmbientStylePicker,
+  getAmbientStyleConfig,
 };
-export type { ClockEdition, ClockEditionCategory, ClockEditionMeta };
+export type {
+  ClockEdition,
+  ClockEditionCategory,
+  ClockEditionMeta,
+  AmbientStyleId,
+  AmbientStyleCategory,
+  EffectIntensity,
+  AmbientStyleConfig,
+};
 
 export type ClockTheme =
   | 'night_city'
@@ -12334,6 +12368,27 @@ export const DigitalClock: React.FC = () => {
     const saved = localStorage.getItem('vortexero_clock_edition') as ClockEdition | null;
     return saved && CLOCK_EDITIONS.some((e) => e.id === saved) ? saved : 'classic';
   });
+  const [ambientStyleId, setAmbientStyleId] = useState<AmbientStyleId>(() => {
+    const saved = localStorage.getItem('vortexero_clock_ambient_style');
+    return isValidAmbientStyleId(saved) ? saved : 'classic_studio';
+  });
+  const [effectIntensity, setEffectIntensity] = useState<EffectIntensity>(() => {
+    const saved = localStorage.getItem('vortexero_clock_effect_intensity');
+    if (isValidEffectIntensity(saved)) return saved;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return 'subtle';
+    }
+    return 'normal';
+  });
+  const [effectsEnabled, setEffectsEnabled] = useState<boolean>(() => {
+    return localStorage.getItem('vortexero_clock_effects_enabled') !== 'false';
+  });
+  const [distractionFree, setDistractionFree] = useState<boolean>(() => {
+    return localStorage.getItem('vortexero_clock_distraction_free') === 'true';
+  });
+  const [isStylePickerOpen, setIsStylePickerOpen] = useState<boolean>(false);
+  const [stageControlsActive, setStageControlsActive] = useState<boolean>(true);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [editionCategory, setEditionCategory] = useState<ClockEditionCategory>('all');
   const [analogCategory, setAnalogCategory] = useState<'all' | AnalogStyleMeta['category']>('all');
   const [radialCategory, setRadialCategory] = useState<'all' | RadialStyleMeta['category']>('all');
@@ -12458,6 +12513,63 @@ export const DigitalClock: React.FC = () => {
   useEffect(() => {
     localStorage.setItem('vortexero_clock_edition', clockEdition);
   }, [clockEdition]);
+
+  useEffect(() => {
+    localStorage.setItem('vortexero_clock_ambient_style', ambientStyleId);
+  }, [ambientStyleId]);
+
+  useEffect(() => {
+    localStorage.setItem('vortexero_clock_effect_intensity', effectIntensity);
+  }, [effectIntensity]);
+
+  useEffect(() => {
+    localStorage.setItem('vortexero_clock_effects_enabled', String(effectsEnabled));
+  }, [effectsEnabled]);
+
+  useEffect(() => {
+    localStorage.setItem('vortexero_clock_distraction_free', String(distractionFree));
+  }, [distractionFree]);
+
+  const scheduleControlsAutoDim = useCallback(() => {
+    if (idleTimerRef.current) {
+      clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+    if (isStylePickerOpen || isEditingTag) {
+      setStageControlsActive(true);
+      return;
+    }
+    const timeoutMs = distractionFree ? 2600 : 3800;
+    idleTimerRef.current = setTimeout(() => {
+      setStageControlsActive(false);
+    }, timeoutMs);
+  }, [distractionFree, isStylePickerOpen, isEditingTag]);
+
+  const wakeStageControls = useCallback(() => {
+    setStageControlsActive(true);
+    scheduleControlsAutoDim();
+  }, [scheduleControlsAutoDim]);
+
+  useEffect(() => {
+    scheduleControlsAutoDim();
+    return () => {
+      if (idleTimerRef.current) {
+        clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+    };
+  }, [scheduleControlsAutoDim]);
+
+  useEffect(() => {
+    if (!distractionFree || isStylePickerOpen) return;
+    const handleEscapeFocus = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDistractionFree(false);
+      }
+    };
+    window.addEventListener('keydown', handleEscapeFocus);
+    return () => window.removeEventListener('keydown', handleEscapeFocus);
+  }, [distractionFree, isStylePickerOpen]);
 
   useEffect(() => {
     localStorage.setItem('vortexero_clock_auto_mix', String(autoHourlyMix));
@@ -12846,13 +12958,21 @@ export const DigitalClock: React.FC = () => {
   };
 
   const baseThemeConfig = getClockThemeStyles(theme);
-  const themeConfig: ThemeStyles =
+  const studioThemeConfig: ThemeStyles =
     clockEdition === 'classic'
       ? baseThemeConfig
       : {
           ...baseThemeConfig,
           ...getEditionThemeStyles(clockEdition),
         };
+  const isAmbientPresetActive = ambientStyleId !== 'classic_studio';
+  const activeAmbientStyle = useMemo(
+    () => getAmbientStyleConfig(ambientStyleId),
+    [ambientStyleId]
+  );
+  const themeConfig: ThemeStyles = isAmbientPresetActive
+    ? activeAmbientStyle.themeStyles
+    : studioThemeConfig;
 
   const activeEditionMeta =
     CLOCK_EDITIONS.find((e) => e.id === clockEdition) || CLOCK_EDITIONS[0];
@@ -12863,7 +12983,32 @@ export const DigitalClock: React.FC = () => {
       ? selectableEditions
       : selectableEditions.filter((e) => e.category === editionCategory);
 
+  const handleSelectAmbientStyle = (nextId: AmbientStyleId) => {
+    setAmbientStyleId(nextId);
+    if (nextId !== 'classic_studio' && clockEdition !== 'classic') {
+      setClockEdition('classic');
+    }
+    wakeStageControls();
+  };
+
+  const handleChangeEffectIntensity = (nextIntensity: EffectIntensity) => {
+    setEffectIntensity(nextIntensity);
+    if (!effectsEnabled) {
+      setEffectsEnabled(true);
+    }
+    wakeStageControls();
+  };
+
+  const handleSelectBgFx = (nextBg: BackgroundFx) => {
+    setAmbientStyleId('classic_studio');
+    setBgFx(nextBg);
+    if (nextBg !== 'none' && !effectsEnabled) {
+      setEffectsEnabled(true);
+    }
+  };
+
   const handleSelectEdition = (edId: ClockEdition) => {
+    setAmbientStyleId('classic_studio');
     setClockEdition(edId);
     const meta = CLOCK_EDITIONS.find((e) => e.id === edId);
     if (!meta || edId === 'classic') return;
@@ -12938,6 +13083,7 @@ export const DigitalClock: React.FC = () => {
       : ANALOG_STYLES.filter((s) => s.category === analogCategory);
 
   const handleDailyMix = () => {
+    setAmbientStyleId('classic_studio');
     const basePool = filteredAnalogStyles.length > 1 ? filteredAnalogStyles : ANALOG_STYLES;
     const otherStyles = basePool.filter((s) => s.id !== analogStyle);
     const otherThemes = themes.filter((t) => t.id !== theme);
@@ -12965,6 +13111,7 @@ export const DigitalClock: React.FC = () => {
       : RADIAL_STYLES.filter((s) => s.category === radialCategory);
 
   const handleRadialDailyMix = () => {
+    setAmbientStyleId('classic_studio');
     const basePool = filteredRadialStyles.length > 1 ? filteredRadialStyles : RADIAL_STYLES;
     const otherStyles = basePool.filter((s) => s.id !== radialStyle);
     const otherThemes = themes.filter((t) => t.id !== theme);
@@ -12997,6 +13144,17 @@ export const DigitalClock: React.FC = () => {
       'sunset',
     ];
 
+    if (!preferThemeOnly && Math.random() < 0.3) {
+      const ambientPool = AMBIENT_STYLES.filter(
+        (s) => s.category !== 'classic' && s.id !== ambientStyleId
+      );
+      if (ambientPool.length > 0) {
+        const nextAmbient = pick(ambientPool);
+        handleSelectAmbientStyle(nextAmbient.id);
+        return;
+      }
+    }
+
     const useThemedEdition = !preferThemeOnly && Math.random() < 0.65;
     if (useThemedEdition) {
       const editionPool = CLOCK_EDITIONS.filter((e) => e.id !== 'classic' && e.id !== clockEdition);
@@ -13008,6 +13166,7 @@ export const DigitalClock: React.FC = () => {
       }
     }
 
+    setAmbientStyleId('classic_studio');
     setClockEdition('classic');
     const themePool = themes.filter((t) => t.id !== theme);
     if (themePool.length > 0) {
@@ -13058,6 +13217,7 @@ export const DigitalClock: React.FC = () => {
   const autoMixCountdownLabel = formatAutoMixCountdown(autoMixNextAt - currentTime.getTime());
 
   const handleSelectTheme = (themeId: ClockTheme) => {
+    setAmbientStyleId('classic_studio');
     setTheme(themeId);
     if (INTERACTIVE_THEMES.has(themeId)) {
       setInteractiveBg(true);
@@ -13086,6 +13246,7 @@ export const DigitalClock: React.FC = () => {
   };
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    wakeStageControls();
     const el = containerRef.current;
     if (!el || !interactiveBg) return;
     const rect = el.getBoundingClientRect();
@@ -13108,6 +13269,7 @@ export const DigitalClock: React.FC = () => {
   };
 
   const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    wakeStageControls();
     if (!interactiveBg) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, a, input, select, [data-interactive-ignore]')) return;
@@ -13230,352 +13392,410 @@ export const DigitalClock: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
-      {/* Top Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-        {/* Mode Selector */}
-        <div className="flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold overflow-x-auto no-scrollbar gap-0.5">
-          <button
-            onClick={() => setMode('digital')}
-            className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-              mode === 'digital' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            Digital
-          </button>
-          <button
-            onClick={() => setMode('stacked')}
-            className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-              mode === 'stacked' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-            title="Vertical StandBy Stacked layout inspired by smart displays"
-          >
-            StandBy Stacked
-          </button>
-          <button
-            onClick={() => setMode('radial')}
-            className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-              mode === 'radial' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-            title="Chronograph Radial Gauge with concentric circular tracks"
-          >
-            Radial Gauge
-          </button>
-          <button
-            onClick={() => setMode('words')}
-            className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-              mode === 'words' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-            title="Typographic Word Clock (QLOCKTWO style natural English readout)"
-          >
-            Word Clock
-          </button>
-          <button
-            onClick={() => setMode('calendar')}
-            className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-              mode === 'calendar' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-            title="Executive Desk Station with calendar month grid & year progress"
-          >
-            Desk Station
-          </button>
-          <button
-            onClick={() => setMode('flip')}
-            className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-              mode === 'flip' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            Flip Clock
-          </button>
-          <button
-            onClick={() => setMode('analog')}
-            className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-              mode === 'analog' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            Analog
-          </button>
-          <button
-            onClick={() => setMode('pomodoro')}
-            className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-              mode === 'pomodoro' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            Pomodoro Focus
-          </button>
-          <button
-            onClick={() => setMode('stopwatch')}
-            className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-              mode === 'stopwatch' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            Stopwatch
-          </button>
-        </div>
-
-        {/* Action Controls & Toggles */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Audio Chime / Tick Toggle */}
-          <button
-            onClick={() => {
-              setSoundEnabled(!soundEnabled);
-              if (!soundEnabled) {
-                playChimeSound(880, 0.4);
-              }
-            }}
-            className={`p-2 rounded-xl border transition-all cursor-pointer ${
-              soundEnabled
-                ? 'bg-amber-500/15 border-amber-500/40 text-amber-500'
-                : 'border-slate-200 dark:border-slate-800 text-slate-400'
-            }`}
-            title={soundEnabled ? 'Mute Sounds & Chimes' : 'Enable Audio Chimes & Ticks'}
-          >
-            {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
-          </button>
-
-          {/* Timezone Selector */}
-          <div className="relative">
-            <select
-              value={selectedTimezone}
-              onChange={(e) => setSelectedTimezone(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none cursor-pointer"
-            >
-              {TIMEZONES.map(tz => (
-                <option key={tz.id} value={tz.id}>
-                  {tz.label}
-                </option>
-              ))}
-            </select>
+      {distractionFree ? (
+        <div
+          data-testid="distraction-free-header"
+          className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-white/75 dark:bg-slate-900/75 border border-slate-200/80 dark:border-slate-800/80 backdrop-blur-xl shadow-xs"
+        >
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>Distraction-Free Focus</span>
+            <span className="hidden sm:inline text-slate-400 font-medium">
+              Move pointer over clock for styles &amp; settings, or press Esc
+            </span>
           </div>
-
-          {/* Typography Font Switcher */}
-          <div className="flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold">
+          <div className="flex items-center gap-2">
             <button
-              onClick={() => setFontStyle('mono')}
-              className={`px-2 py-1 rounded-lg transition-colors cursor-pointer ${
-                fontStyle === 'mono' ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300' : 'text-slate-500'
-              }`}
-              title="Monospace Font"
+              type="button"
+              data-testid="top-ambient-styles-btn"
+              data-ambient-picker-external-trigger="true"
+              onClick={() => setIsStylePickerOpen((prev) => !prev)}
+              className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-all cursor-pointer"
             >
-              Mono
+              <SlidersHorizontal size={13} />
+              <span>{activeAmbientStyle.name}</span>
             </button>
             <button
-              onClick={() => setFontStyle('sans')}
-              className={`px-2 py-1 rounded-lg transition-colors cursor-pointer ${
-                fontStyle === 'sans' ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300' : 'text-slate-500'
-              }`}
-              title="Modern Sans Font"
+              type="button"
+              onClick={() => setDistractionFree(false)}
+              className="px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
             >
-              Sans
-            </button>
-            <button
-              onClick={() => setFontStyle('condensed')}
-              className={`px-2 py-1 rounded-lg transition-colors cursor-pointer ${
-                fontStyle === 'condensed' ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300' : 'text-slate-500'
-              }`}
-              title="Architectural Bold Font"
-            >
-              Bold
-            </button>
-            <button
-              onClick={() => setFontStyle('minimal')}
-              className={`px-2 py-1 rounded-lg transition-colors cursor-pointer ${
-                fontStyle === 'minimal' ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300' : 'text-slate-500'
-              }`}
-              title="Clean Minimalist Light Font"
-            >
-              Thin
-            </button>
-            <button
-              onClick={() => setFontStyle('digital')}
-              className={`px-2 py-1 rounded-lg transition-colors cursor-pointer ${
-                fontStyle === 'digital' ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300' : 'text-slate-500'
-              }`}
-              title="Digital Segment Font"
-            >
-              LCD
-            </button>
-            <button
-              onClick={() => setFontStyle('serif')}
-              className={`px-2 py-1 rounded-lg transition-colors cursor-pointer ${
-                fontStyle === 'serif' ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300' : 'text-slate-500'
-              }`}
-              title="Luxury Serif Font"
-            >
-              Serif
+              <Eye size={13} />
+              <span>Show Controls</span>
             </button>
           </div>
-
-          {/* Cool Random Mix Now Button */}
-          <button
-            onClick={() => handleCoolMixNow(false)}
-            data-testid="mix-now-btn"
-            className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
-            title="Shuffle a cool random Edition or Aesthetic Theme + Animated Background combo right now"
-          >
-            <Shuffle size={13} className="text-brand-500" />
-            <span>Mix</span>
-          </button>
-
-          {/* Auto 1-Hour Random Theme Rotation Toggle */}
-          <button
-            onClick={handleToggleAutoHourlyMix}
-            data-testid="auto-hourly-mix-btn"
-            aria-pressed={autoHourlyMix}
-            className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
-              autoHourlyMix
-                ? 'bg-emerald-500/15 border-emerald-500/55 text-emerald-600 dark:text-emerald-400 shadow-xs'
-                : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
-            title={
-              autoHourlyMix
-                ? `Auto 1h Mix Active: switching randomly every hour (next mix in ${autoMixCountdownLabel}). Click to stop.`
-                : 'Auto 1h Mix: automatically switch to a random cool Edition or Theme + Background combo every 1 hour'
-            }
-          >
-            <Timer size={14} className={autoHourlyMix ? 'animate-spin [animation-duration:12s] text-emerald-500' : ''} />
-            <span>{autoHourlyMix ? `Auto 1h (${autoMixCountdownLabel})` : 'Auto 1h Mix'}</span>
-            {autoHourlyMix && (
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            )}
-          </button>
-
-          {/* Interactive Touch & Hover FX Toggle */}
-          <button
-            data-testid="interactive-bg-btn"
-            onClick={() => setInteractiveBg(!interactiveBg)}
-            title={interactiveBg ? 'Disable hover parallax and click ripples on the clock stage' : 'Enable hover parallax and click ripples on the clock stage'}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all border cursor-pointer ${
-              interactiveBg
-                ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-400/50 shadow-xs'
-                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
-            }`}
-          >
-            <MousePointerClick size={14} className={interactiveBg ? 'text-sky-500' : ''} />
-            <span>Touch FX</span>
-            {interactiveBg && (
-              <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse" />
-            )}
-          </button>
-
-          {/* Keep Screen On Toggle */}
-          <button
-            onClick={() => setKeepScreenOn(!keepScreenOn)}
-            className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-              keepScreenOn
-                ? 'bg-amber-500/15 border-amber-500/50 text-amber-500 dark:text-amber-400 shadow-xs'
-                : 'border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-            }`}
-            title={
-              keepScreenOn
-                ? wakeLockActive
-                  ? 'Keep Screen On: Active (Display will stay awake)'
-                  : 'Keep Screen On: Active (Sleep prevention active)'
-                : isWakeLockSupported
-                  ? 'Keep Screen On: Inactive (Click to prevent display sleep)'
-                  : 'Keep Screen On: Inactive (Click to activate fallback keep awake)'
-            }
-          >
-            <Sun size={14} className={keepScreenOn ? 'animate-pulse text-amber-500' : ''} />
-            <span className="hidden sm:inline">Keep Awake</span>
-            {keepScreenOn && (
-              <span className={`w-1.5 h-1.5 rounded-full ${wakeLockActive ? 'bg-amber-500' : 'bg-amber-400/80'}`} />
-            )}
-          </button>
-
-          {/* Fullscreen Button */}
-          <button
-            onClick={toggleFullscreen}
-            className="px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
-          >
-            {isFullscreen ? <Minimize size={14} /> : <Maximize size={14} />}
-            <span>{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
-          </button>
         </div>
-      </div>
-
-      {/* Mode Specific Options Bar */}
-      {['digital', 'stacked', 'radial', 'words', 'calendar', 'flip', 'analog'].includes(mode) ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
-            <button
-              onClick={() => setIs24Hour(!is24Hour)}
-              className={`px-3 py-1.5 rounded-xl border transition-colors cursor-pointer ${
-                is24Hour
-                  ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-500 text-brand-600 dark:text-brand-300'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-              }`}
-            >
-              24-Hour
-            </button>
-
-            <button
-              onClick={() => setShowSeconds(!showSeconds)}
-              className={`px-3 py-1.5 rounded-xl border transition-colors cursor-pointer ${
-                showSeconds
-                  ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-500 text-brand-600 dark:text-brand-300'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-              }`}
-            >
-              Seconds
-            </button>
-
-            <button
-              onClick={() => setShowDate(!showDate)}
-              className={`px-3 py-1.5 rounded-xl border transition-colors cursor-pointer ${
-                showDate
-                  ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-500 text-brand-600 dark:text-brand-300'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-              }`}
-            >
-              Date
-            </button>
-
-            <button
-              onClick={() => setShowProgressBar(!showProgressBar)}
-              className={`px-3 py-1.5 rounded-xl border transition-colors cursor-pointer ${
-                showProgressBar
-                  ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-500 text-brand-600 dark:text-brand-300'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-              }`}
-              title="Toggle animated 60-second progress line"
-            >
-              60s Bar
-            </button>
-
-            <button
-              onClick={() => setAmbientGlow(!ambientGlow)}
-              className={`px-3 py-1.5 rounded-xl border transition-colors cursor-pointer ${
-                ambientGlow
-                  ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-500 text-brand-600 dark:text-brand-300'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-              }`}
-              title="Toggle ambient breathing aura glow"
-            >
-              Aura Glow
-            </button>
-
-            {/* Dynamic Animation FX Selector */}
-            <div className="flex flex-wrap items-center gap-1.5 max-w-full">
-              <select
-                value={animationFx}
-                onChange={(e) => setAnimationFx(e.target.value as AnimationFx)}
-                className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none cursor-pointer max-w-full"
-                title="Dynamic background & glow animation style"
+      ) : (
+        <>
+          {/* Top Controls Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+            {/* Mode Selector */}
+            <div className="flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold overflow-x-auto no-scrollbar gap-0.5">
+              <button
+                onClick={() => setMode('digital')}
+                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  mode === 'digital' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                }`}
               >
-                {CLOCK_ANIMATION_FX_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                data-testid="bg-fx-select"
-                value={bgFx}
-                onChange={(e) => setBgFx(e.target.value as BackgroundFx)}
-                className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none cursor-pointer max-w-full"
-                title="Animated background scene behind the clock canvas"
+                Digital
+              </button>
+              <button
+                onClick={() => setMode('stacked')}
+                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  mode === 'stacked' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                }`}
+                title="Vertical StandBy Stacked layout inspired by smart displays"
               >
+                StandBy Stacked
+              </button>
+              <button
+                onClick={() => setMode('radial')}
+                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  mode === 'radial' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                }`}
+                title="Chronograph Radial Gauge with concentric circular tracks"
+              >
+                Radial Gauge
+              </button>
+              <button
+                onClick={() => setMode('words')}
+                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  mode === 'words' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                }`}
+                title="Typographic Word Clock (QLOCKTWO style natural English readout)"
+              >
+                Word Clock
+              </button>
+              <button
+                onClick={() => setMode('calendar')}
+                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  mode === 'calendar' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                }`}
+                title="Executive Desk Station with calendar month grid & year progress"
+              >
+                Desk Station
+              </button>
+              <button
+                onClick={() => setMode('flip')}
+                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  mode === 'flip' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Flip Clock
+              </button>
+              <button
+                onClick={() => setMode('analog')}
+                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  mode === 'analog' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Analog
+              </button>
+              <button
+                onClick={() => setMode('pomodoro')}
+                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  mode === 'pomodoro' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Pomodoro Focus
+              </button>
+              <button
+                onClick={() => setMode('stopwatch')}
+                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  mode === 'stopwatch' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Stopwatch
+              </button>
+            </div>
+
+            {/* Action Controls & Toggles */}
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Audio Chime / Tick Toggle */}
+              <button
+                onClick={() => {
+                  setSoundEnabled(!soundEnabled);
+                  if (!soundEnabled) {
+                    playChimeSound(880, 0.4);
+                  }
+                }}
+                className={`p-2 rounded-xl border transition-all cursor-pointer ${
+                  soundEnabled
+                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-500'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-400'
+                }`}
+                title={soundEnabled ? 'Mute Sounds & Chimes' : 'Enable Audio Chimes & Ticks'}
+              >
+                {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+              </button>
+
+              {/* Timezone Selector */}
+              <div className="relative">
+                <select
+                  value={selectedTimezone}
+                  onChange={(e) => setSelectedTimezone(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none cursor-pointer"
+                >
+                  {TIMEZONES.map(tz => (
+                    <option key={tz.id} value={tz.id}>
+                      {tz.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Typography Font Switcher */}
+              <div className="flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold">
+                <button
+                  onClick={() => setFontStyle('mono')}
+                  className={`px-2 py-1 rounded-lg transition-colors cursor-pointer ${
+                    fontStyle === 'mono' ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300' : 'text-slate-500'
+                  }`}
+                  title="Monospace Font"
+                >
+                  Mono
+                </button>
+                <button
+                  onClick={() => setFontStyle('sans')}
+                  className={`px-2 py-1 rounded-lg transition-colors cursor-pointer ${
+                    fontStyle === 'sans' ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300' : 'text-slate-500'
+                  }`}
+                  title="Modern Sans Font"
+                >
+                  Sans
+                </button>
+                <button
+                  onClick={() => setFontStyle('condensed')}
+                  className={`px-2 py-1 rounded-lg transition-colors cursor-pointer ${
+                    fontStyle === 'condensed' ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300' : 'text-slate-500'
+                  }`}
+                  title="Architectural Bold Font"
+                >
+                  Bold
+                </button>
+                <button
+                  onClick={() => setFontStyle('minimal')}
+                  className={`px-2 py-1 rounded-lg transition-colors cursor-pointer ${
+                    fontStyle === 'minimal' ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300' : 'text-slate-500'
+                  }`}
+                  title="Clean Minimalist Light Font"
+                >
+                  Thin
+                </button>
+                <button
+                  onClick={() => setFontStyle('digital')}
+                  className={`px-2 py-1 rounded-lg transition-colors cursor-pointer ${
+                    fontStyle === 'digital' ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300' : 'text-slate-500'
+                  }`}
+                  title="Digital Segment Font"
+                >
+                  LCD
+                </button>
+                <button
+                  onClick={() => setFontStyle('serif')}
+                  className={`px-2 py-1 rounded-lg transition-colors cursor-pointer ${
+                    fontStyle === 'serif' ? 'bg-white dark:bg-slate-700 shadow-xs text-brand-600 dark:text-brand-300' : 'text-slate-500'
+                  }`}
+                  title="Luxury Serif Font"
+                >
+                  Serif
+                </button>
+              </div>
+
+              {/* Ambient & Seasonal Effect Styles Quick Trigger */}
+              <button
+                type="button"
+                data-testid="top-ambient-styles-btn"
+                data-ambient-picker-external-trigger="true"
+                onClick={() => {
+                  setIsStylePickerOpen((prev) => !prev);
+                  wakeStageControls();
+                }}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                  isAmbientPresetActive
+                    ? 'bg-sky-500/15 border-sky-400/50 text-sky-700 dark:text-sky-200 shadow-xs'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                }`}
+                title="Choose Classic, Seasons, or Cozy & Ambient clock effect styles"
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30"
+                  style={{ background: activeAmbientStyle.swatchGradient }}
+                />
+                <span>{isAmbientPresetActive ? activeAmbientStyle.name : 'Seasons & Ambient'}</span>
+              </button>
+
+              {/* Cool Random Mix Now Button */}
+              <button
+                onClick={() => handleCoolMixNow(false)}
+                data-testid="mix-now-btn"
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                title="Shuffle a cool random Edition or Aesthetic Theme + Animated Background combo right now"
+              >
+                <Shuffle size={13} className="text-brand-500" />
+                <span>Mix</span>
+              </button>
+
+              {/* Auto 1-Hour Random Theme Rotation Toggle */}
+              <button
+                onClick={handleToggleAutoHourlyMix}
+                data-testid="auto-hourly-mix-btn"
+                aria-pressed={autoHourlyMix}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                  autoHourlyMix
+                    ? 'bg-emerald-500/15 border-emerald-500/55 text-emerald-600 dark:text-emerald-400 shadow-xs'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+                title={
+                  autoHourlyMix
+                    ? `Auto 1h Mix Active: switching randomly every hour (next mix in ${autoMixCountdownLabel}). Click to stop.`
+                    : 'Auto 1h Mix: automatically switch to a random cool Edition or Theme + Background combo every 1 hour'
+                }
+              >
+                <Timer size={14} className={autoHourlyMix ? 'animate-spin [animation-duration:12s] text-emerald-500' : ''} />
+                <span>{autoHourlyMix ? `Auto 1h (${autoMixCountdownLabel})` : 'Auto 1h Mix'}</span>
+                {autoHourlyMix && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                )}
+              </button>
+
+              {/* Interactive Touch & Hover FX Toggle */}
+              <button
+                data-testid="interactive-bg-btn"
+                onClick={() => setInteractiveBg(!interactiveBg)}
+                title={interactiveBg ? 'Disable hover parallax and click ripples on the clock stage' : 'Enable hover parallax and click ripples on the clock stage'}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all border cursor-pointer ${
+                  interactiveBg
+                    ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-400/50 shadow-xs'
+                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
+                }`}
+              >
+                <MousePointerClick size={14} className={interactiveBg ? 'text-sky-500' : ''} />
+                <span>Touch FX</span>
+                {interactiveBg && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse" />
+                )}
+              </button>
+
+              {/* Keep Screen On Toggle */}
+              <button
+                onClick={() => setKeepScreenOn(!keepScreenOn)}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  keepScreenOn
+                    ? 'bg-amber-500/15 border-amber-500/50 text-amber-500 dark:text-amber-400 shadow-xs'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+                title={
+                  keepScreenOn
+                    ? wakeLockActive
+                      ? 'Keep Screen On: Active (Display will stay awake)'
+                      : 'Keep Screen On: Active (Sleep prevention active)'
+                    : isWakeLockSupported
+                      ? 'Keep Screen On: Inactive (Click to prevent display sleep)'
+                      : 'Keep Screen On: Inactive (Click to activate fallback keep awake)'
+                }
+              >
+                <Sun size={14} className={keepScreenOn ? 'animate-pulse text-amber-500' : ''} />
+                <span className="hidden sm:inline">Keep Awake</span>
+                {keepScreenOn && (
+                  <span className={`w-1.5 h-1.5 rounded-full ${wakeLockActive ? 'bg-amber-500' : 'bg-amber-400/80'}`} />
+                )}
+              </button>
+
+              {/* Fullscreen Button */}
+              <button
+                onClick={toggleFullscreen}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+              >
+                {isFullscreen ? <Minimize size={14} /> : <Maximize size={14} />}
+                <span>{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Mode Specific Options Bar */}
+          {['digital', 'stacked', 'radial', 'words', 'calendar', 'flip', 'analog'].includes(mode) ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 px-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
+                <button
+                  onClick={() => setIs24Hour(!is24Hour)}
+                  className={`px-3 py-1.5 rounded-xl border transition-colors cursor-pointer ${
+                    is24Hour
+                      ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-500 text-brand-600 dark:text-brand-300'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                  }`}
+                >
+                  24-Hour
+                </button>
+
+                <button
+                  onClick={() => setShowSeconds(!showSeconds)}
+                  className={`px-3 py-1.5 rounded-xl border transition-colors cursor-pointer ${
+                    showSeconds
+                      ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-500 text-brand-600 dark:text-brand-300'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                  }`}
+                >
+                  Seconds
+                </button>
+
+                <button
+                  onClick={() => setShowDate(!showDate)}
+                  className={`px-3 py-1.5 rounded-xl border transition-colors cursor-pointer ${
+                    showDate
+                      ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-500 text-brand-600 dark:text-brand-300'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                  }`}
+                >
+                  Date
+                </button>
+
+                <button
+                  onClick={() => setShowProgressBar(!showProgressBar)}
+                  className={`px-3 py-1.5 rounded-xl border transition-colors cursor-pointer ${
+                    showProgressBar
+                      ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-500 text-brand-600 dark:text-brand-300'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                  }`}
+                  title="Toggle animated 60-second progress line"
+                >
+                  60s Bar
+                </button>
+
+                <button
+                  onClick={() => setAmbientGlow(!ambientGlow)}
+                  className={`px-3 py-1.5 rounded-xl border transition-colors cursor-pointer ${
+                    ambientGlow
+                      ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-500 text-brand-600 dark:text-brand-300'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                  }`}
+                  title="Toggle ambient breathing aura glow"
+                >
+                  Aura Glow
+                </button>
+
+                {/* Dynamic Animation FX Selector */}
+                <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+                  <select
+                    value={animationFx}
+                    onChange={(e) => setAnimationFx(e.target.value as AnimationFx)}
+                    className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none cursor-pointer max-w-full"
+                    title="Dynamic background & glow animation style"
+                  >
+                    {CLOCK_ANIMATION_FX_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    data-testid="bg-fx-select"
+                    value={bgFx}
+                    onChange={(e) => handleSelectBgFx(e.target.value as BackgroundFx)}
+                    className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none cursor-pointer max-w-full"
+                    title="Animated background scene behind the clock canvas"
+                  >
                 {CLOCK_BG_FX_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
                     {opt.label}
@@ -13797,7 +14017,7 @@ export const DigitalClock: React.FC = () => {
               return (
                 <button
                   key={bg.id}
-                  onClick={() => setBgFx(bg.id)}
+                  onClick={() => handleSelectBgFx(bg.id)}
                   title={bg.tagline}
                   data-bg-fx={bg.id}
                   className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
@@ -13945,7 +14165,7 @@ export const DigitalClock: React.FC = () => {
               return (
                 <button
                   key={bg.id}
-                  onClick={() => setBgFx(bg.id)}
+                  onClick={() => handleSelectBgFx(bg.id)}
                   title={bg.tagline}
                   data-bg-fx={bg.id}
                   className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
@@ -14094,7 +14314,7 @@ export const DigitalClock: React.FC = () => {
               return (
                 <button
                   key={bg.id}
-                  onClick={() => setBgFx(bg.id)}
+                  onClick={() => handleSelectBgFx(bg.id)}
                   title={bg.tagline}
                   data-bg-fx={bg.id}
                   className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
@@ -14230,28 +14450,54 @@ export const DigitalClock: React.FC = () => {
           </div>
         )}
       </div>
+        </>
+      )}
 
       {/* Main Clock Canvas Display */}
       <div
         ref={containerRef}
         data-testid="clock-stage"
         data-interactive-bg={interactiveBg ? 'true' : 'false'}
+        data-ambient-style={ambientStyleId}
+        data-distraction-free={distractionFree ? 'true' : 'false'}
         onPointerMove={handleStagePointerMove}
+        onPointerDown={wakeStageControls}
         onPointerLeave={handleStagePointerLeave}
+        onFocusCapture={wakeStageControls}
         onClick={handleStageClick}
-        className={`${themeConfig.bg} ${themeConfig.border} border flex flex-col items-center justify-center text-center shadow-2xl transition-all duration-500 select-none ${
+        className={`${themeConfig.bg} ${themeConfig.border} border flex flex-col items-center justify-center text-center shadow-2xl transition-[background-color,border-color,box-shadow,color] duration-[650ms] ease-out select-none ${
           isFullscreen
             ? 'fixed inset-0 z-[100] !mt-0 rounded-none h-screen h-[100dvh] min-h-0 w-screen w-full border-none px-4 sm:px-8 md:px-12 pt-16 sm:pt-20 pb-6 sm:pb-10 overflow-y-auto overflow-x-hidden no-scrollbar'
-            : 'relative rounded-3xl p-6 sm:p-14 min-h-[460px] overflow-hidden'
+            : 'relative rounded-3xl pt-16 pb-10 px-5 sm:px-14 sm:py-16 min-h-[480px] overflow-hidden'
         }`}
       >
-        {/* Glow backdrop layer with dynamic animations */}
-        <div
-          className={`absolute inset-0 ${themeConfig.glow} ${getAnimationGlowClass()} pointer-events-none transition-all duration-700`}
-        />
+        {isAmbientPresetActive ? (
+          <>
+            <AmbientBackdropLayer
+              styleConfig={activeAmbientStyle}
+              effectsEnabled={effectsEnabled}
+            />
+            <AmbientCanvasLayer
+              styleConfig={activeAmbientStyle}
+              intensity={effectIntensity}
+              effectsEnabled={effectsEnabled}
+            />
+          </>
+        ) : (
+          <>
+            {/* Glow backdrop layer with dynamic animations */}
+            <div
+              className={`absolute inset-0 ${themeConfig.glow} ${getAnimationGlowClass()} pointer-events-none transition-all duration-700`}
+            />
 
-        {/* Animated Ambient Background Layer */}
-        <ClockBackgroundLayer bgFx={bgFx} themeConfig={themeConfig} interactive={interactiveBg} />
+            {/* Animated Ambient Background Layer */}
+            <ClockBackgroundLayer
+              bgFx={effectsEnabled ? bgFx : 'none'}
+              themeConfig={themeConfig}
+              interactive={interactiveBg}
+            />
+          </>
+        )}
 
         {/* Interactive Cursor Spotlight & Magnetic Dot Grid Overlay */}
         {interactiveBg && (
@@ -14352,10 +14598,18 @@ export const DigitalClock: React.FC = () => {
           </div>
         )}
 
-        {/* Top Floating Info in Fullscreen & Normal */}
-        <div className="absolute top-6 left-6 right-6 flex items-center justify-between pointer-events-auto z-20">
-          <div className="flex items-center gap-2">
-            <span className={`px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider border backdrop-blur-md ${themeConfig.badgeBg}`}>
+        {/* Top Floating Info & Sleek Glassmorphic Style Controls in Fullscreen & Normal */}
+        <div
+          className={`absolute top-5 left-5 right-5 sm:top-6 sm:left-6 sm:right-6 flex items-center justify-between gap-2 z-30 transition-opacity duration-500 ${
+            isStylePickerOpen || stageControlsActive
+              ? 'opacity-100 pointer-events-auto'
+              : distractionFree
+                ? 'opacity-0 pointer-events-none'
+                : 'opacity-40 hover:opacity-100 focus-within:opacity-100 pointer-events-auto'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span className={`px-3 sm:px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-bold uppercase tracking-wider border backdrop-blur-md truncate max-w-[115px] sm:max-w-[200px] md:max-w-none transition-colors duration-[600ms] ${themeConfig.badgeBg}`}>
               {customTag}
             </span>
             {clockEdition !== 'classic' && (
@@ -14382,26 +14636,57 @@ export const DigitalClock: React.FC = () => {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            <AmbientStylePicker
+              activeStyleId={ambientStyleId}
+              activeStyleConfig={activeAmbientStyle}
+              intensity={effectIntensity}
+              effectsEnabled={effectsEnabled}
+              distractionFree={distractionFree}
+              isFullscreen={isFullscreen}
+              isOpen={isStylePickerOpen}
+              onToggleOpen={() => {
+                setIsStylePickerOpen((prev) => !prev);
+                wakeStageControls();
+              }}
+              onClose={() => setIsStylePickerOpen(false)}
+              onSelectStyle={handleSelectAmbientStyle}
+              onChangeIntensity={handleChangeEffectIntensity}
+              onToggleEffects={() => {
+                setEffectsEnabled((prev) => !prev);
+                wakeStageControls();
+              }}
+              onToggleDistractionFree={() => {
+                setDistractionFree((prev) => !prev);
+                wakeStageControls();
+              }}
+              isLightStage={Boolean(themeConfig.isLight)}
+              studioSwatchClass={
+                clockEdition !== 'classic'
+                  ? activeEditionMeta.swatchClass
+                  : themes.find((t) => t.id === theme)?.color
+              }
+            />
+
             {isFullscreen && (
               <>
                 <button
                   onClick={() => handleCoolMixNow(false)}
                   data-testid="fullscreen-mix-btn"
-                  className={`p-2.5 rounded-2xl backdrop-blur-md transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold ${
+                  className={`p-2 rounded-2xl backdrop-blur-md transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold ${
                     themeConfig.isLight
                       ? 'bg-black/10 hover:bg-black/20 text-slate-800'
                       : 'bg-white/10 hover:bg-white/20 text-white'
                   }`}
                   title="Shuffle a cool random Edition or Theme + Background mix now"
                 >
-                  <Shuffle size={16} />
+                  <Shuffle size={15} />
                   <span className="hidden md:inline">Mix</span>
                 </button>
                 <button
                   onClick={handleToggleAutoHourlyMix}
                   data-testid="fullscreen-auto-mix-btn"
-                  className={`p-2.5 rounded-2xl backdrop-blur-md transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold ${
+                  className={`p-2 rounded-2xl backdrop-blur-md transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold ${
                     autoHourlyMix
                       ? 'bg-emerald-500/25 border border-emerald-500/50 text-emerald-300'
                       : themeConfig.isLight
@@ -14414,13 +14699,13 @@ export const DigitalClock: React.FC = () => {
                       : 'Enable automatic random mix every 1 hour'
                   }
                 >
-                  <Timer size={16} />
+                  <Timer size={15} />
                   <span className="hidden md:inline">{autoHourlyMix ? autoMixCountdownLabel : 'Auto 1h'}</span>
                 </button>
                 <button
                   onClick={() => setInteractiveBg(!interactiveBg)}
                   data-testid="fullscreen-interactive-btn"
-                  className={`p-2.5 rounded-2xl backdrop-blur-md transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold ${
+                  className={`p-2 rounded-2xl backdrop-blur-md transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold ${
                     interactiveBg
                       ? 'bg-sky-500/25 border border-sky-400/50 text-sky-300'
                       : themeConfig.isLight
@@ -14429,41 +14714,35 @@ export const DigitalClock: React.FC = () => {
                   }`}
                   title={interactiveBg ? 'Disable hover parallax & click ripples' : 'Enable hover parallax & click ripples'}
                 >
-                  <MousePointerClick size={16} />
+                  <MousePointerClick size={15} />
                   <span className="hidden md:inline">Touch FX</span>
                 </button>
-              </>
-            )}
-
-            {isFullscreen && (
-              <button
-                onClick={() => setKeepScreenOn(!keepScreenOn)}
-                className={`p-2.5 rounded-2xl backdrop-blur-md transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold ${
-                  keepScreenOn
-                    ? 'bg-amber-500/25 border border-amber-500/50 text-amber-300'
-                    : themeConfig.isLight
+                <button
+                  onClick={() => setKeepScreenOn(!keepScreenOn)}
+                  className={`p-2 rounded-2xl backdrop-blur-md transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold ${
+                    keepScreenOn
+                      ? 'bg-amber-500/25 border border-amber-500/50 text-amber-300'
+                      : themeConfig.isLight
+                        ? 'bg-black/10 hover:bg-black/20 text-slate-800'
+                        : 'bg-white/10 hover:bg-white/20 text-white'
+                  }`}
+                  title={keepScreenOn ? 'Keep Screen On: Active (Click to disable)' : 'Keep Screen On: Inactive (Click to enable)'}
+                >
+                  <Sun size={16} className={keepScreenOn ? 'animate-pulse text-amber-400' : ''} />
+                  <span className="hidden md:inline">{keepScreenOn ? 'Awake' : 'Sleep Allowed'}</span>
+                </button>
+                <button
+                  onClick={toggleFullscreen}
+                  className={`p-2 rounded-2xl ${
+                    themeConfig.isLight
                       ? 'bg-black/10 hover:bg-black/20 text-slate-800'
                       : 'bg-white/10 hover:bg-white/20 text-white'
-                }`}
-                title={keepScreenOn ? 'Keep Screen On: Active (Click to disable)' : 'Keep Screen On: Inactive (Click to enable)'}
-              >
-                <Sun size={18} className={keepScreenOn ? 'animate-pulse text-amber-400' : ''} />
-                <span className="hidden md:inline">{keepScreenOn ? 'Awake' : 'Sleep Allowed'}</span>
-              </button>
-            )}
-
-            {isFullscreen && (
-              <button
-                onClick={toggleFullscreen}
-                className={`p-2.5 rounded-2xl ${
-                  themeConfig.isLight
-                    ? 'bg-black/10 hover:bg-black/20 text-slate-800'
-                    : 'bg-white/10 hover:bg-white/20 text-white'
-                } backdrop-blur-md transition-colors cursor-pointer`}
-                title="Exit Fullscreen"
-              >
-                <Minimize size={18} />
-              </button>
+                  } backdrop-blur-md transition-colors cursor-pointer`}
+                  title="Exit Fullscreen"
+                >
+                  <Minimize size={16} />
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -14516,7 +14795,7 @@ export const DigitalClock: React.FC = () => {
               </span>
 
               {!is24Hour && (
-                <span className={`font-extrabold uppercase ${themeConfig.accent} ${
+                <span className={`font-extrabold uppercase transition-colors duration-[600ms] ${themeConfig.accent} ${
                   isFullscreen
                     ? 'text-[clamp(1.1rem,min(3.2vw,5.5vh),3.5rem)] ml-2 sm:ml-4'
                     : 'text-lg sm:text-2xl md:text-3xl ml-1.5 sm:ml-2'
@@ -14531,7 +14810,7 @@ export const DigitalClock: React.FC = () => {
             )}
 
             {showDate && (
-              <p className={`font-medium tracking-wide ${themeConfig.subText || 'text-slate-400'} ${
+              <p className={`font-medium tracking-wide transition-colors duration-[600ms] ${themeConfig.subText || 'text-slate-400'} ${
                 isFullscreen ? 'text-[clamp(1rem,min(2.5vw,3.8vh),2.25rem)] pt-2' : 'text-base sm:text-xl'
               }`}>
                 {dateStr}
@@ -14583,7 +14862,7 @@ export const DigitalClock: React.FC = () => {
               )}
 
               {showSeconds && (
-                <span className={`font-mono font-bold tracking-wider ${themeConfig.accent} ${
+                <span className={`font-mono font-bold tracking-wider transition-colors duration-[600ms] ${themeConfig.accent} ${
                   isFullscreen ? 'text-2xl sm:text-4xl md:text-5xl' : 'text-base sm:text-xl'
                 }`}>
                   :{secondsStr}
@@ -14591,7 +14870,7 @@ export const DigitalClock: React.FC = () => {
               )}
 
               {showDate && (
-                <span className={`font-medium tracking-wide ${themeConfig.subText || 'text-slate-400'} ${
+                <span className={`font-medium tracking-wide transition-colors duration-[600ms] ${themeConfig.subText || 'text-slate-400'} ${
                   isFullscreen ? 'text-lg sm:text-2xl' : 'text-sm sm:text-base'
                 }`}>
                   • {dateStr}
@@ -14669,7 +14948,7 @@ export const DigitalClock: React.FC = () => {
             </span>
 
             {/* Conversational Phrase */}
-            <h3 className={`font-black uppercase tracking-tight ${themeConfig.accent} ${
+            <h3 className={`font-black uppercase tracking-tight transition-colors duration-[600ms] ${themeConfig.accent} ${
               isFullscreen ? 'text-[clamp(1.6rem,min(5vw,7vh),4.25rem)]' : 'text-2xl sm:text-4xl md:text-5xl'
             }`}>
               {wordClockData.phrase}
@@ -14700,7 +14979,7 @@ export const DigitalClock: React.FC = () => {
             </div>
 
             {/* Natural Period */}
-            <p className={`font-bold uppercase tracking-widest ${themeConfig.subText || 'text-slate-400'} ${
+            <p className={`font-bold uppercase tracking-widest transition-colors duration-[600ms] ${themeConfig.subText || 'text-slate-400'} ${
               isFullscreen ? 'text-[clamp(1rem,min(3vw,4.5vh),2.75rem)]' : 'text-base sm:text-2xl'
             }`}>
               {wordClockData.period}

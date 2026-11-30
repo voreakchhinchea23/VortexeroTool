@@ -1667,9 +1667,206 @@ void (async () => {
     process.exit(1);
   }
   console.log('✓ Test 19: parse2DMathLayout fraction-to-term multiplication assembly verified.');
+
+  // Test 20: Ambient & Seasonal Effect Styles system, modular canvas renderers, legibility, and resource discipline
+  const {
+    AMBIENT_STYLES,
+    AMBIENT_STYLE_CATEGORIES,
+    EFFECT_INTENSITY_OPTIONS,
+    AMBIENT_EFFECT_REGISTRY,
+    getAmbientStyleConfig,
+    AmbientBackdropLayer,
+    AmbientCanvasLayer,
+    AmbientStylePicker,
+  } = await import('../components/tools/productivity/DigitalClock');
+
+  if (!Array.isArray(AMBIENT_STYLE_CATEGORIES) || AMBIENT_STYLE_CATEGORIES.length !== 3) {
+    console.error('Expected 3 ambient style categories (classic, seasons, cozy)');
+    process.exit(1);
+  }
+  const catIds = AMBIENT_STYLE_CATEGORIES.map((c) => c.id);
+  if (!catIds.includes('classic') || !catIds.includes('seasons') || !catIds.includes('cozy')) {
+    console.error('Missing required ambient style category ID:', catIds);
+    process.exit(1);
+  }
+
+  if (!Array.isArray(EFFECT_INTENSITY_OPTIONS) || EFFECT_INTENSITY_OPTIONS.length !== 3) {
+    console.error('Expected 3 effect intensity options (subtle, normal, vivid)');
+    process.exit(1);
+  }
+
+  const requiredAmbientStyleIds = [
+    'classic_studio',
+    'classic_obsidian',
+    'classic_midnight',
+    'classic_daylight',
+    'summer_glow',
+    'rainy_day',
+    'autumn_breeze',
+    'winter_snowfall',
+    'spring_blossom',
+    'campfire',
+    'ambient_aurora',
+    'starry_night',
+  ] as const;
+
+  const ambientIds = new Set<string>();
+  for (const st of AMBIENT_STYLES) {
+    if (ambientIds.has(st.id)) {
+      console.error(`Duplicate ambient style ID: ${st.id}`);
+      process.exit(1);
+    }
+    ambientIds.add(st.id);
+
+    if (
+      !st.name ||
+      !st.tagline ||
+      !st.backdropGradient ||
+      !st.contrastVeil ||
+      !st.swatchGradient ||
+      !AMBIENT_EFFECT_REGISTRY[st.effectId]
+    ) {
+      console.error(`Incomplete ambient style config or unregistered effect for: ${st.id}`);
+      process.exit(1);
+    }
+
+    if (emojiRegex.test(st.name) || emojiRegex.test(st.tagline) || emojiRegex.test(st.id)) {
+      console.error(`Ambient style ${st.id} contains prohibited emoji characters`);
+      process.exit(1);
+    }
+
+    const themeProps = [
+      'bg',
+      'clockText',
+      'glow',
+      'accent',
+      'border',
+      'badgeBg',
+      'handSec',
+      'handMin',
+      'handHr',
+      'dialBg',
+      'dialBorder',
+      'flipCard',
+      'progressBar',
+    ] as const;
+    for (const p of themeProps) {
+      if (!st.themeStyles[p] || typeof st.themeStyles[p] !== 'string') {
+        console.error(`Ambient style ${st.id} missing themeStyles.${p}`);
+        process.exit(1);
+      }
+    }
+  }
+
+  for (const reqId of requiredAmbientStyleIds) {
+    if (!ambientIds.has(reqId)) {
+      console.error(`Missing required ambient/seasonal style: ${reqId}`);
+      process.exit(1);
+    }
+    if (getAmbientStyleConfig(reqId).id !== reqId) {
+      console.error(`getAmbientStyleConfig failed for ${reqId}`);
+      process.exit(1);
+    }
+  }
+
+  if (!AmbientBackdropLayer || !AmbientCanvasLayer || !AmbientStylePicker) {
+    console.error('Ambient UI components must be exported from DigitalClock.tsx');
+    process.exit(1);
+  }
+
+  // Exercise every registered canvas effect factory with a lightweight mock 2D context
+  const mockGrad = { addColorStop: () => {} };
+  const mockCtx = {
+    clearRect: () => {},
+    fillRect: () => {},
+    beginPath: () => {},
+    closePath: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
+    bezierCurveTo: () => {},
+    arc: () => {},
+    ellipse: () => {},
+    fill: () => {},
+    stroke: () => {},
+    save: () => {},
+    restore: () => {},
+    translate: () => {},
+    rotate: () => {},
+    scale: () => {},
+    createLinearGradient: () => mockGrad,
+    createRadialGradient: () => mockGrad,
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'round',
+    globalCompositeOperation: 'source-over',
+    globalAlpha: 1,
+  } as unknown as CanvasRenderingContext2D;
+
+  for (const st of AMBIENT_STYLES) {
+    const inst = AMBIENT_EFFECT_REGISTRY[st.effectId](1280, 720, st.effectColors);
+    inst.resize(1920, 1080);
+    inst.updateAndRender({
+      ctx: mockCtx,
+      width: 1920,
+      height: 1080,
+      dpr: 2,
+      time: 1.5,
+      dt: 0.016,
+      intensity: 'normal',
+      intensityScale: 1.0,
+      reducedMotion: false,
+      colors: st.effectColors,
+    });
+    inst.renderStatic({
+      ctx: mockCtx,
+      width: 1920,
+      height: 1080,
+      dpr: 2,
+      time: 1.5,
+      dt: 0,
+      intensity: 'subtle',
+      intensityScale: 0.45,
+      reducedMotion: true,
+      colors: st.effectColors,
+    });
+    inst.destroy?.();
+  }
+
+  const ambientCanvasSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/tools/productivity/ambientClock/AmbientCanvasLayer.tsx'),
+    'utf-8'
+  );
+  for (const token of ['devicePixelRatio', 'visibilitychange', 'prefers-reduced-motion', 'cancelAnimationFrame', 'ResizeObserver']) {
+    if (!ambientCanvasSource.includes(token)) {
+      console.error(`AmbientCanvasLayer.tsx missing resource discipline token: ${token}`);
+      process.exit(1);
+    }
+  }
+
+  for (const token of [
+    'vortexero_clock_ambient_style',
+    'vortexero_clock_effect_intensity',
+    'vortexero_clock_effects_enabled',
+    'vortexero_clock_distraction_free',
+    '<AmbientBackdropLayer',
+    '<AmbientCanvasLayer',
+    '<AmbientStylePicker',
+  ]) {
+    if (!digitalClockSource.includes(token)) {
+      console.error(`DigitalClock.tsx missing ambient style token: ${token}`);
+      process.exit(1);
+    }
+  }
+
+  if (!indexCssSource.includes('ambient-crossfade-in') || !indexCssSource.includes('.animate-ambient-crossfade')) {
+    console.error('src/index.css missing ambient crossfade CSS classes');
+    process.exit(1);
+  }
+
+  console.log(`✓ Test 20: Ambient & Seasonal Effect Styles (${AMBIENT_STYLES.length} styles across 3 categories, DPR canvas renderers, reduced-motion & visibility pause) verified.`);
   console.log('All automated verification checks PASSED successfully!');
 })().catch((err) => {
   console.error(err);
   process.exit(1);
 });
-
