@@ -13930,10 +13930,13 @@ export const DigitalClock: React.FC = () => {
           {/* Top Controls Bar */}
           <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
             {/* Mode Selector */}
-            <div className="flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold overflow-x-auto no-scrollbar gap-0.5">
+            <div
+              data-testid="clock-mode-selector"
+              className="flex flex-nowrap sm:flex-wrap items-center p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold overflow-x-auto sm:overflow-visible no-scrollbar gap-0.5 max-w-full"
+            >
               <button
                 onClick={() => setMode('digital')}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   mode === 'digital' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
@@ -13941,7 +13944,7 @@ export const DigitalClock: React.FC = () => {
               </button>
               <button
                 onClick={() => setMode('flip')}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   mode === 'flip' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
@@ -13950,17 +13953,17 @@ export const DigitalClock: React.FC = () => {
               <button
                 onClick={() => setMode('sandclock')}
                 data-testid="mode-sandclock-btn"
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                className={`px-2 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 ${
                   mode === 'sandclock' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
                 }`}
                 title="Realistic 3D Animated Hourglass Sandclock with paired Digital & Flip Clock readout"
               >
-                <Hourglass size={13} />
+                <Hourglass size={12} />
                 <span>Sandclock</span>
               </button>
               <button
                 onClick={() => setMode('stacked')}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   mode === 'stacked' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
                 }`}
                 title="Vertical StandBy Stacked layout inspired by smart displays"
@@ -13969,7 +13972,7 @@ export const DigitalClock: React.FC = () => {
               </button>
               <button
                 onClick={() => setMode('radial')}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   mode === 'radial' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
                 }`}
                 title="Chronograph Radial Gauge with concentric circular tracks"
@@ -13978,7 +13981,7 @@ export const DigitalClock: React.FC = () => {
               </button>
               <button
                 onClick={() => setMode('words')}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   mode === 'words' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
                 }`}
                 title="Typographic Word Clock (QLOCKTWO style natural English readout)"
@@ -13987,7 +13990,7 @@ export const DigitalClock: React.FC = () => {
               </button>
               <button
                 onClick={() => setMode('calendar')}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   mode === 'calendar' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
                 }`}
                 title="Executive Desk Station with calendar month grid & year progress"
@@ -13996,7 +13999,7 @@ export const DigitalClock: React.FC = () => {
               </button>
               <button
                 onClick={() => setMode('analog')}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   mode === 'analog' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
@@ -14004,7 +14007,7 @@ export const DigitalClock: React.FC = () => {
               </button>
               <button
                 onClick={() => setMode('pomodoro')}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   mode === 'pomodoro' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
@@ -14012,7 +14015,7 @@ export const DigitalClock: React.FC = () => {
               </button>
               <button
                 onClick={() => setMode('stopwatch')}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   mode === 'stopwatch' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
