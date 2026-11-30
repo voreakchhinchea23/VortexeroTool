@@ -1063,6 +1063,149 @@ export const CLOCK_THEMES: { id: ClockTheme; label: string; color: string; categ
   { id: 'matcha_minimal', label: 'Matcha Zen', color: 'bg-lime-400', category: 'minimal' },
 ];
 
+export type UnifiedMixEntry =
+  | { kind: 'theme'; key: `theme:${ClockTheme}`; id: ClockTheme }
+  | { kind: 'edition'; key: `edition:${ClockEdition}`; id: ClockEdition }
+  | { kind: 'ambient'; key: `ambient:${AmbientStyleId}`; id: AmbientStyleId };
+
+export const UNIFIED_MIX_CATALOG: UnifiedMixEntry[] = [
+  ...CLOCK_THEMES.map((t) => ({
+    kind: 'theme' as const,
+    key: `theme:${t.id}` as const,
+    id: t.id,
+  })),
+  ...CLOCK_EDITIONS.filter((e) => e.id !== 'classic').map((e) => ({
+    kind: 'edition' as const,
+    key: `edition:${e.id}` as const,
+    id: e.id,
+  })),
+  ...AMBIENT_STYLES.filter((s) => s.id !== 'classic_studio').map((s) => ({
+    kind: 'ambient' as const,
+    key: `ambient:${s.id}` as const,
+    id: s.id,
+  })),
+];
+
+export const getActiveUnifiedMixKey = (
+  theme: ClockTheme,
+  clockEdition: ClockEdition,
+  ambientStyleId: AmbientStyleId
+): UnifiedMixEntry['key'] => {
+  if (ambientStyleId !== 'classic_studio') {
+    return `ambient:${ambientStyleId}`;
+  }
+  if (clockEdition !== 'classic') {
+    return `edition:${clockEdition}`;
+  }
+  return `theme:${theme}`;
+};
+
+export interface ShuffleBagState<T, K extends string = string> {
+  queue: T[];
+  recentKeys: K[];
+  poolSignature?: string;
+}
+
+export const createShuffleBag = <T, K extends string = string>(): ShuffleBagState<T, K> => ({
+  queue: [],
+  recentKeys: [],
+});
+
+export const shuffleArray = <T,>(
+  items: readonly T[],
+  rng: () => number = Math.random
+): T[] => {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+};
+
+export const drawFromShuffleBag = <T, K extends string = string>(
+  bag: ShuffleBagState<T, K>,
+  pool: readonly T[],
+  getKey: (item: T) => K,
+  currentKey?: K,
+  options?: {
+    recentLimit?: number;
+    rng?: () => number;
+  }
+): T | null => {
+  if (pool.length === 0) return null;
+  if (pool.length === 1) {
+    bag.queue = [];
+    const onlyKey = getKey(pool[0]);
+    bag.recentKeys = [onlyKey];
+    bag.poolSignature = onlyKey;
+    return pool[0];
+  }
+
+  const rng = options?.rng ?? Math.random;
+  const recentLimit = Math.max(1, options?.recentLimit ?? 12);
+  const signature = pool.map(getKey).join('|');
+
+  if (bag.poolSignature !== signature) {
+    bag.queue = [];
+    bag.poolSignature = signature;
+  } else {
+    const poolByKey = new Map<K, T>();
+    for (const item of pool) {
+      poolByKey.set(getKey(item), item);
+    }
+    bag.queue = bag.queue
+      .map((item) => poolByKey.get(getKey(item)))
+      .filter((item): item is T => item !== undefined);
+  }
+
+  const hasDrawableInQueue = bag.queue.some((item) => getKey(item) !== currentKey);
+  if (!hasDrawableInQueue) {
+    const cooldownSize = Math.min(recentLimit, Math.max(1, Math.floor((pool.length - 1) / 2)));
+    const blockedKeys = new Set<K>(bag.recentKeys.slice(-cooldownSize));
+    if (currentKey !== undefined) {
+      blockedKeys.add(currentKey);
+    }
+
+    const freshItems = pool.filter((item) => !blockedKeys.has(getKey(item)));
+    const cooledItems = pool.filter((item) => blockedKeys.has(getKey(item)));
+
+    const cooledWithoutCurrent =
+      currentKey !== undefined
+        ? cooledItems.filter((item) => getKey(item) !== currentKey)
+        : cooledItems;
+    const currentItems =
+      currentKey !== undefined
+        ? cooledItems.filter((item) => getKey(item) === currentKey)
+        : [];
+
+    bag.queue = [
+      ...shuffleArray(freshItems, rng),
+      ...shuffleArray(cooledWithoutCurrent, rng),
+      ...currentItems,
+    ];
+  }
+
+  let pickIdx = bag.queue.findIndex((item) => getKey(item) !== currentKey);
+  if (pickIdx < 0) pickIdx = 0;
+
+  const [picked] = bag.queue.splice(pickIdx, 1);
+  if (pickIdx > 0 && bag.queue.length > 1) {
+    const [skipped] = bag.queue.splice(0, 1);
+    const reinsertAt = Math.min(bag.queue.length, Math.max(2, recentLimit));
+    bag.queue.splice(reinsertAt, 0, skipped);
+  }
+
+  const pickedKey = getKey(picked);
+  const maxHistory = Math.max(pool.length, recentLimit * 2);
+  bag.recentKeys = [...bag.recentKeys.filter((k) => k !== pickedKey), pickedKey].slice(
+    -maxHistory
+  );
+  return picked;
+};
+
 export const getClockThemeStyles = (theme: ClockTheme): ThemeStyles => {
   switch (theme) {
     case 'night_city':
@@ -12400,6 +12543,27 @@ export const DigitalClock: React.FC = () => {
     return Number.isFinite(raw) && raw > Date.now() ? raw : Date.now() + AUTO_MIX_INTERVAL_MS;
   });
   const performMixRef = useRef<() => void>(() => {});
+  const unifiedMixBagRef = useRef<ShuffleBagState<UnifiedMixEntry, UnifiedMixEntry['key']>>(
+    createShuffleBag()
+  );
+  const themeOnlyMixBagRef = useRef<
+    ShuffleBagState<(typeof CLOCK_THEMES)[number], ClockTheme>
+  >(createShuffleBag());
+  const editionMixBagRef = useRef<ShuffleBagState<ClockEditionMeta, ClockEdition>>(
+    createShuffleBag()
+  );
+  const analogMixBagRef = useRef<
+    ShuffleBagState<(typeof ANALOG_STYLES)[number], AnalogStyle>
+  >(createShuffleBag());
+  const radialMixBagRef = useRef<
+    ShuffleBagState<(typeof RADIAL_STYLES)[number], RadialStyle>
+  >(createShuffleBag());
+  const bgMixBagRef = useRef<
+    ShuffleBagState<(typeof CLOCK_BG_FX_OPTIONS)[number], BackgroundFx>
+  >(createShuffleBag());
+  const animMixBagRef = useRef<ShuffleBagState<AnimationFx, AnimationFx>>(
+    createShuffleBag()
+  );
   const [interactiveBg, setInteractiveBg] = useState<boolean>(() => {
     return localStorage.getItem('vortexero_clock_interactive_bg') !== 'false';
   });
@@ -13025,9 +13189,13 @@ export const DigitalClock: React.FC = () => {
 
   const handleEditionDailyMix = () => {
     const basePool = filteredEditions.length > 1 ? filteredEditions : selectableEditions;
-    const pool = basePool.filter((e) => e.id !== clockEdition);
-    if (pool.length > 0) {
-      const next = pool[Math.floor(Math.random() * pool.length)];
+    const next = drawFromShuffleBag(
+      editionMixBagRef.current,
+      basePool,
+      (e) => e.id,
+      clockEdition
+    );
+    if (next) {
       handleSelectEdition(next.id);
     }
   };
@@ -13084,21 +13252,34 @@ export const DigitalClock: React.FC = () => {
 
   const handleDailyMix = () => {
     setAmbientStyleId('classic_studio');
+    if (clockEdition !== 'classic') {
+      setClockEdition('classic');
+    }
     const basePool = filteredAnalogStyles.length > 1 ? filteredAnalogStyles : ANALOG_STYLES;
-    const otherStyles = basePool.filter((s) => s.id !== analogStyle);
-    const otherThemes = themes.filter((t) => t.id !== theme);
-    const otherBgs = CLOCK_BG_FX_OPTIONS.filter((b) => b.id !== 'none' && b.id !== bgFx);
-    if (otherStyles.length > 0) {
-      const nextStyle = otherStyles[Math.floor(Math.random() * otherStyles.length)];
+    const nextStyle = drawFromShuffleBag(
+      analogMixBagRef.current,
+      basePool,
+      (s) => s.id,
+      analogStyle
+    );
+    if (nextStyle) {
       setAnalogStyle(nextStyle.id);
     }
-    if (otherThemes.length > 0) {
-      const nextTheme = otherThemes[Math.floor(Math.random() * otherThemes.length)];
+    const nextTheme = drawFromShuffleBag(
+      themeOnlyMixBagRef.current,
+      themes,
+      (t) => t.id,
+      theme
+    );
+    if (nextTheme) {
       setTheme(nextTheme.id);
     }
-    if (bgFx !== 'none' && otherBgs.length > 0) {
-      const nextBg = otherBgs[Math.floor(Math.random() * otherBgs.length)];
-      setBgFx(nextBg.id);
+    const bgPool = CLOCK_BG_FX_OPTIONS.filter((b) => b.id !== 'none');
+    if (bgFx !== 'none' && bgPool.length > 0) {
+      const nextBg = drawFromShuffleBag(bgMixBagRef.current, bgPool, (b) => b.id, bgFx);
+      if (nextBg) {
+        setBgFx(nextBg.id);
+      }
     }
   };
 
@@ -13112,26 +13293,38 @@ export const DigitalClock: React.FC = () => {
 
   const handleRadialDailyMix = () => {
     setAmbientStyleId('classic_studio');
+    if (clockEdition !== 'classic') {
+      setClockEdition('classic');
+    }
     const basePool = filteredRadialStyles.length > 1 ? filteredRadialStyles : RADIAL_STYLES;
-    const otherStyles = basePool.filter((s) => s.id !== radialStyle);
-    const otherThemes = themes.filter((t) => t.id !== theme);
-    const otherBgs = CLOCK_BG_FX_OPTIONS.filter((b) => b.id !== 'none' && b.id !== bgFx);
-    if (otherStyles.length > 0) {
-      const nextStyle = otherStyles[Math.floor(Math.random() * otherStyles.length)];
+    const nextStyle = drawFromShuffleBag(
+      radialMixBagRef.current,
+      basePool,
+      (s) => s.id,
+      radialStyle
+    );
+    if (nextStyle) {
       setRadialStyle(nextStyle.id);
     }
-    if (otherThemes.length > 0) {
-      const nextTheme = otherThemes[Math.floor(Math.random() * otherThemes.length)];
+    const nextTheme = drawFromShuffleBag(
+      themeOnlyMixBagRef.current,
+      themes,
+      (t) => t.id,
+      theme
+    );
+    if (nextTheme) {
       setTheme(nextTheme.id);
     }
-    if (bgFx !== 'none' && otherBgs.length > 0) {
-      const nextBg = otherBgs[Math.floor(Math.random() * otherBgs.length)];
-      setBgFx(nextBg.id);
+    const bgPool = CLOCK_BG_FX_OPTIONS.filter((b) => b.id !== 'none');
+    if (bgFx !== 'none' && bgPool.length > 0) {
+      const nextBg = drawFromShuffleBag(bgMixBagRef.current, bgPool, (b) => b.id, bgFx);
+      if (nextBg) {
+        setBgFx(nextBg.id);
+      }
     }
   };
 
   const performCoolRandomMix = (preferThemeOnly = false) => {
-    const pick = <T,>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
     const animPool: AnimationFx[] = [
       'auto',
       'aurora',
@@ -13143,48 +13336,124 @@ export const DigitalClock: React.FC = () => {
       'sunrise',
       'sunset',
     ];
+    const activeBgPool = CLOCK_BG_FX_OPTIONS.filter((b) => b.id !== 'none');
 
-    if (!preferThemeOnly && Math.random() < 0.3) {
-      const ambientPool = AMBIENT_STYLES.filter(
-        (s) => s.category !== 'classic' && s.id !== ambientStyleId
+    if (!preferThemeOnly) {
+      const currentUnifiedKey = getActiveUnifiedMixKey(theme, clockEdition, ambientStyleId);
+      const picked = drawFromShuffleBag(
+        unifiedMixBagRef.current,
+        UNIFIED_MIX_CATALOG,
+        (entry) => entry.key,
+        currentUnifiedKey
       );
-      if (ambientPool.length > 0) {
-        const nextAmbient = pick(ambientPool);
-        handleSelectAmbientStyle(nextAmbient.id);
-        return;
-      }
-    }
-
-    const useThemedEdition = !preferThemeOnly && Math.random() < 0.65;
-    if (useThemedEdition) {
-      const editionPool = CLOCK_EDITIONS.filter((e) => e.id !== 'classic' && e.id !== clockEdition);
-      if (editionPool.length > 0) {
-        const nextEd = pick(editionPool);
-        handleSelectEdition(nextEd.id);
-        setAnimationFx(pick(animPool));
+      if (picked) {
+        if (picked.kind === 'ambient') {
+          const nextAnalog = drawFromShuffleBag(
+            analogMixBagRef.current,
+            ANALOG_STYLES,
+            (s) => s.id,
+            analogStyle
+          );
+          if (nextAnalog) setAnalogStyle(nextAnalog.id);
+          const nextRadial = drawFromShuffleBag(
+            radialMixBagRef.current,
+            RADIAL_STYLES,
+            (s) => s.id,
+            radialStyle
+          );
+          if (nextRadial) setRadialStyle(nextRadial.id);
+          handleSelectAmbientStyle(picked.id);
+          return;
+        }
+        if (picked.kind === 'edition') {
+          handleSelectEdition(picked.id);
+          const nextAnim = drawFromShuffleBag(
+            animMixBagRef.current,
+            animPool,
+            (a) => a,
+            animationFx
+          );
+          if (nextAnim) setAnimationFx(nextAnim);
+          return;
+        }
+        // picked.kind === 'theme'
+        setAmbientStyleId('classic_studio');
+        setClockEdition('classic');
+        setTheme(picked.id);
+        const nextBg = drawFromShuffleBag(
+          bgMixBagRef.current,
+          activeBgPool,
+          (b) => b.id,
+          bgFx
+        );
+        if (nextBg) setBgFx(nextBg.id);
+        const nextAnalog = drawFromShuffleBag(
+          analogMixBagRef.current,
+          ANALOG_STYLES,
+          (s) => s.id,
+          analogStyle
+        );
+        if (nextAnalog) setAnalogStyle(nextAnalog.id);
+        const nextRadial = drawFromShuffleBag(
+          radialMixBagRef.current,
+          RADIAL_STYLES,
+          (s) => s.id,
+          radialStyle
+        );
+        if (nextRadial) setRadialStyle(nextRadial.id);
+        const nextAnim = drawFromShuffleBag(
+          animMixBagRef.current,
+          animPool,
+          (a) => a,
+          animationFx
+        );
+        if (nextAnim) setAnimationFx(nextAnim);
         return;
       }
     }
 
     setAmbientStyleId('classic_studio');
     setClockEdition('classic');
-    const themePool = themes.filter((t) => t.id !== theme);
-    if (themePool.length > 0) {
-      setTheme(pick(themePool).id);
+    const nextTheme = drawFromShuffleBag(
+      themeOnlyMixBagRef.current,
+      themes,
+      (t) => t.id,
+      theme
+    );
+    if (nextTheme) {
+      setTheme(nextTheme.id);
     }
-    const bgPool = CLOCK_BG_FX_OPTIONS.filter((b) => b.id !== 'none' && b.id !== bgFx);
-    if (bgPool.length > 0) {
-      setBgFx(pick(bgPool).id);
+    const nextBg = drawFromShuffleBag(bgMixBagRef.current, activeBgPool, (b) => b.id, bgFx);
+    if (nextBg) {
+      setBgFx(nextBg.id);
     }
-    const analogPool = ANALOG_STYLES.filter((s) => s.id !== analogStyle);
-    if (analogPool.length > 0) {
-      setAnalogStyle(pick(analogPool).id);
+    const nextAnalog = drawFromShuffleBag(
+      analogMixBagRef.current,
+      ANALOG_STYLES,
+      (s) => s.id,
+      analogStyle
+    );
+    if (nextAnalog) {
+      setAnalogStyle(nextAnalog.id);
     }
-    const radialPool = RADIAL_STYLES.filter((s) => s.id !== radialStyle);
-    if (radialPool.length > 0) {
-      setRadialStyle(pick(radialPool).id);
+    const nextRadial = drawFromShuffleBag(
+      radialMixBagRef.current,
+      RADIAL_STYLES,
+      (s) => s.id,
+      radialStyle
+    );
+    if (nextRadial) {
+      setRadialStyle(nextRadial.id);
     }
-    setAnimationFx(pick(animPool));
+    const nextAnim = drawFromShuffleBag(
+      animMixBagRef.current,
+      animPool,
+      (a) => a,
+      animationFx
+    );
+    if (nextAnim) {
+      setAnimationFx(nextAnim);
+    }
   };
 
   performMixRef.current = () => performCoolRandomMix(false);

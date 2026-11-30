@@ -1865,6 +1865,134 @@ void (async () => {
   }
 
   console.log(`✓ Test 20: Ambient & Seasonal Effect Styles (${AMBIENT_STYLES.length} styles across 3 categories, DPR canvas renderers, reduced-motion & visibility pause) verified.`);
+
+  // Test 21: Non-repeating shuffle-bag style mixing across all unified clock styles, editions, themes, and backgrounds
+  const {
+    UNIFIED_MIX_CATALOG,
+    getActiveUnifiedMixKey,
+    createShuffleBag,
+    drawFromShuffleBag,
+    CLOCK_THEMES: DC_THEMES,
+    CLOCK_EDITIONS: DC_EDITIONS,
+  } = await import('../components/tools/productivity/DigitalClock');
+
+  const expectedUnifiedTotal =
+    DC_THEMES.length +
+    DC_EDITIONS.filter((e) => e.id !== 'classic').length +
+    AMBIENT_STYLES.filter((s) => s.id !== 'classic_studio').length;
+
+  if (UNIFIED_MIX_CATALOG.length !== expectedUnifiedTotal || expectedUnifiedTotal !== 91) {
+    console.error(`Expected 91 entries in UNIFIED_MIX_CATALOG, got ${UNIFIED_MIX_CATALOG.length}`);
+    process.exit(1);
+  }
+
+  const unifiedKeySet = new Set(UNIFIED_MIX_CATALOG.map((item) => item.key));
+  if (unifiedKeySet.size !== UNIFIED_MIX_CATALOG.length) {
+    console.error('Duplicate keys found in UNIFIED_MIX_CATALOG');
+    process.exit(1);
+  }
+
+  const sampleThemeId = DC_THEMES[0].id;
+  if (
+    getActiveUnifiedMixKey(sampleThemeId, 'classic', 'classic_studio') !== `theme:${sampleThemeId}` ||
+    getActiveUnifiedMixKey(sampleThemeId, 'cyberpunk', 'classic_studio') !== 'edition:cyberpunk' ||
+    getActiveUnifiedMixKey(sampleThemeId, 'cyberpunk', 'winter_snowfall') !== 'ambient:winter_snowfall'
+  ) {
+    console.error('getActiveUnifiedMixKey priority resolution mismatch');
+    process.exit(1);
+  }
+
+  const unifiedBag = createShuffleBag<
+    (typeof UNIFIED_MIX_CATALOG)[number],
+    (typeof UNIFIED_MIX_CATALOG)[number]['key']
+  >();
+  let currentUnified = getActiveUnifiedMixKey(sampleThemeId, 'classic', 'classic_studio');
+  const round1Keys: string[] = [];
+  const allDrawnKeys: string[] = [];
+
+  for (let i = 0; i < UNIFIED_MIX_CATALOG.length * 2; i++) {
+    const picked = drawFromShuffleBag(
+      unifiedBag,
+      UNIFIED_MIX_CATALOG,
+      (entry) => entry.key,
+      currentUnified,
+      { recentLimit: 12 }
+    );
+    if (!picked || picked.key === currentUnified) {
+      console.error(`Shuffle-bag repeated immediately or returned null at draw ${i}: ${currentUnified}`);
+      process.exit(1);
+    }
+    if (i < UNIFIED_MIX_CATALOG.length) {
+      round1Keys.push(picked.key);
+    }
+    allDrawnKeys.push(picked.key);
+    currentUnified = picked.key;
+  }
+
+  if (new Set(round1Keys).size !== UNIFIED_MIX_CATALOG.length) {
+    console.error(
+      `Expected all ${UNIFIED_MIX_CATALOG.length} styles in round 1 before repeats, got ${new Set(round1Keys).size}`
+    );
+    process.exit(1);
+  }
+
+  // Verify the last 12 styles from round 1 do not reappear early in round 2
+  const round1Tail = new Set(round1Keys.slice(-12));
+  const round2Head = allDrawnKeys.slice(UNIFIED_MIX_CATALOG.length, UNIFIED_MIX_CATALOG.length + 50);
+  for (const earlyKey of round2Head) {
+    if (round1Tail.has(earlyKey)) {
+      console.error(`Cooldown violation across shuffle-bag refill for key: ${earlyKey}`);
+      process.exit(1);
+    }
+  }
+
+  // Verify 48-theme shuffle bag visits all 48 themes with zero consecutive repeats
+  const themeBag = createShuffleBag<(typeof DC_THEMES)[number], (typeof DC_THEMES)[number]['id']>();
+  let curThemeId = DC_THEMES[0].id;
+  const themeCycle: string[] = [];
+  for (let i = 0; i < DC_THEMES.length; i++) {
+    const pickedTheme = drawFromShuffleBag(themeBag, DC_THEMES, (t) => t.id, curThemeId);
+    if (!pickedTheme || pickedTheme.id === curThemeId) {
+      console.error(`Theme shuffle bag repeated or returned null at step ${i}`);
+      process.exit(1);
+    }
+    themeCycle.push(pickedTheme.id);
+    curThemeId = pickedTheme.id;
+  }
+  if (new Set(themeCycle).size !== DC_THEMES.length) {
+    console.error(`Expected ${DC_THEMES.length} unique themes per cycle, got ${new Set(themeCycle).size}`);
+    process.exit(1);
+  }
+
+  // Verify category filter switch resets stale sub-queue while preventing immediate repeat
+  const subset = DC_EDITIONS.filter((e) => e.id !== 'classic').slice(0, 5);
+  const fullEditions = DC_EDITIONS.filter((e) => e.id !== 'classic');
+  const filterBag = createShuffleBag<(typeof fullEditions)[number], (typeof fullEditions)[number]['id']>();
+  let activeEd = subset[0].id;
+  const pickSub = drawFromShuffleBag(filterBag, subset, (e) => e.id, activeEd);
+  if (!pickSub || pickSub.id === activeEd) {
+    console.error('Filtered edition shuffle draw failed');
+    process.exit(1);
+  }
+  activeEd = pickSub.id;
+  let sawOutsideSubset = false;
+  for (let i = 0; i < fullEditions.length; i++) {
+    const pickFull = drawFromShuffleBag(filterBag, fullEditions, (e) => e.id, activeEd);
+    if (!pickFull || pickFull.id === activeEd) {
+      console.error('Expanded edition shuffle draw repeated immediately');
+      process.exit(1);
+    }
+    if (!subset.some((s) => s.id === pickFull.id)) {
+      sawOutsideSubset = true;
+    }
+    activeEd = pickFull.id;
+  }
+  if (!sawOutsideSubset) {
+    console.error('Category switch to full edition list did not unlock full pool');
+    process.exit(1);
+  }
+
+  console.log(`✓ Test 21: Non-repeating shuffle-bag style mixer (${UNIFIED_MIX_CATALOG.length} unified styles + per-mode decks) verified.`);
   console.log('All automated verification checks PASSED successfully!');
 })().catch((err) => {
   console.error(err);
