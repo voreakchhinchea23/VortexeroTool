@@ -15620,31 +15620,95 @@ export const DigitalClock: React.FC = () => {
               </span>
             </div>
 
-            <div className={`flex flex-wrap items-center justify-center gap-3 ${isFullscreen ? 'pt-3 sm:pt-5' : 'pt-3'}`}>
-              {!is24Hour && (
-                <span className={`rounded-xl font-black uppercase tracking-wider border ${themeConfig.badgeBg} ${
-                  isFullscreen ? 'px-4 py-1.5 text-base sm:text-xl' : 'px-2.5 py-0.5 text-xs sm:text-sm'
-                }`}>
-                  {ampm}
-                </span>
-              )}
+            {(!is24Hour || showSeconds || showDate) && (
+              <div
+                data-testid="stacked-telemetry-row"
+                className={`flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 ${
+                  isFullscreen ? 'pt-4 sm:pt-6' : 'pt-3.5'
+                }`}
+              >
+                {!is24Hour && (
+                  <span
+                    className={`rounded-full font-extrabold uppercase tracking-[0.18em] border backdrop-blur-md ${themeConfig.badgeBg} ${
+                      isFullscreen ? 'px-4 py-1.5 text-sm sm:text-lg' : 'px-3 py-1 text-[11px] sm:text-xs'
+                    }`}
+                  >
+                    {ampm}
+                  </span>
+                )}
 
-              {showSeconds && (
-                <span className={`font-mono font-bold tracking-wider transition-colors duration-[600ms] ${themeConfig.accent} ${
-                  isFullscreen ? 'text-2xl sm:text-4xl md:text-5xl' : 'text-base sm:text-xl'
-                }`}>
-                  :{secondsStr}
-                </span>
-              )}
+                {showSeconds && (
+                  <div
+                    data-testid="stacked-seconds-pill"
+                    className={`inline-flex items-center rounded-full border backdrop-blur-md shadow-xs transition-colors duration-[600ms] ${themeConfig.badgeBg} ${
+                      isFullscreen ? 'gap-2.5 px-4 py-1.5' : 'gap-2 px-3 py-1'
+                    }`}
+                  >
+                    <svg
+                      viewBox="0 0 20 20"
+                      className={isFullscreen ? 'w-5 h-5 sm:w-6 sm:h-6 -rotate-90 shrink-0' : 'w-4 h-4 -rotate-90 shrink-0'}
+                      aria-hidden="true"
+                    >
+                      <circle
+                        cx="10"
+                        cy="10"
+                        r="7"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeOpacity="0.22"
+                        strokeWidth="2.2"
+                      />
+                      <circle
+                        cx="10"
+                        cy="10"
+                        r="7"
+                        fill="none"
+                        stroke={themeConfig.handSec}
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                        strokeDasharray="43.982"
+                        strokeDashoffset={(43.982 * (1 - secProgress)).toFixed(2)}
+                        className="transition-[stroke-dashoffset] duration-300 ease-out motion-reduce:transition-none"
+                      />
+                    </svg>
+                    <span
+                      className={`${getFontFamilyClass(true)} tabular-nums leading-none tracking-[0.06em] transition-colors duration-[600ms] ${themeConfig.accent} ${
+                        isFullscreen ? 'text-base sm:text-xl md:text-2xl' : 'text-xs sm:text-sm'
+                      }`}
+                    >
+                      {secondsStr}
+                    </span>
+                    <span
+                      className={`font-mono font-bold uppercase tracking-[0.2em] opacity-60 ${
+                        isFullscreen ? 'text-[10px] sm:text-xs' : 'text-[9px]'
+                      }`}
+                    >
+                      SEC
+                    </span>
+                  </div>
+                )}
 
-              {showDate && (
-                <span className={`font-medium tracking-wide transition-colors duration-[600ms] ${themeConfig.subText || 'text-slate-400'} ${
-                  isFullscreen ? 'text-lg sm:text-2xl' : 'text-sm sm:text-base'
-                }`}>
-                  • {dateStr}
-                </span>
-              )}
-            </div>
+                {showDate && (
+                  <div className="flex items-center gap-2.5 sm:gap-3">
+                    {(!is24Hour || showSeconds) && (
+                      <span
+                        aria-hidden="true"
+                        className={`hidden sm:inline-block w-px ${
+                          isFullscreen ? 'h-5' : 'h-3.5'
+                        } ${themeConfig.isLight ? 'bg-slate-400/60' : 'bg-white/20'}`}
+                      />
+                    )}
+                    <span
+                      className={`font-medium tracking-wide transition-colors duration-[600ms] ${themeConfig.subText || 'text-slate-400'} ${
+                        isFullscreen ? 'text-base sm:text-xl md:text-2xl' : 'text-xs sm:text-sm'
+                      }`}
+                    >
+                      {dateStr}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
