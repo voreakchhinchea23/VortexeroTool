@@ -159,12 +159,13 @@ export const RealisticSandclock: React.FC<RealisticSandclockProps> = ({
         canvas.width = targetW;
         canvas.height = targetH;
       }
-      const sx = canvas.width / SANDCLOCK_VIEW_W;
-      const sy = canvas.height / SANDCLOCK_VIEW_H;
+      const scale = Math.min(canvas.width / SANDCLOCK_VIEW_W, canvas.height / SANDCLOCK_VIEW_H);
+      const offsetX = (canvas.width - SANDCLOCK_VIEW_W * scale) / 2;
+      const offsetY = (canvas.height - SANDCLOCK_VIEW_H * scale) / 2;
       if (targetInvertedRef.current) {
-        ctx.setTransform(-sx, 0, 0, -sy, canvas.width, canvas.height);
+        ctx.setTransform(-scale, 0, 0, -scale, canvas.width - offsetX, canvas.height - offsetY);
       } else {
-        ctx.setTransform(sx, 0, 0, sy, 0, 0);
+        ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
       }
     };
 
@@ -188,12 +189,13 @@ export const RealisticSandclock: React.FC<RealisticSandclockProps> = ({
         ? flipSnapshotInvertedRef.current
         : targetInvertedRef.current;
 
-      const sx = canvas.width / SANDCLOCK_VIEW_W;
-      const sy = canvas.height / SANDCLOCK_VIEW_H;
+      const scale = Math.min(canvas.width / SANDCLOCK_VIEW_W, canvas.height / SANDCLOCK_VIEW_H);
+      const offsetX = (canvas.width - SANDCLOCK_VIEW_W * scale) / 2;
+      const offsetY = (canvas.height - SANDCLOCK_VIEW_H * scale) / 2;
       if (isInverted) {
-        ctx.setTransform(-sx, 0, 0, -sy, canvas.width, canvas.height);
+        ctx.setTransform(-scale, 0, 0, -scale, canvas.width - offsetX, canvas.height - offsetY);
       } else {
-        ctx.setTransform(sx, 0, 0, sy, 0, 0);
+        ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
       }
 
       const effectiveProgress = currentlyFlipping
@@ -242,11 +244,11 @@ export const RealisticSandclock: React.FC<RealisticSandclockProps> = ({
   const sizeClass =
     size === 'companion'
       ? isFullscreen
-        ? 'w-32 h-[182px] sm:w-44 sm:h-[248px] md:w-52 md:h-[294px]'
-        : 'w-28 h-[158px] sm:w-36 sm:h-[204px] md:w-40 md:h-[226px]'
+        ? 'aspect-[240/340] h-[182px] sm:h-[248px] md:h-[294px] w-auto'
+        : 'aspect-[240/340] h-[158px] sm:h-[204px] md:h-[226px] w-auto'
       : isFullscreen
-        ? 'w-52 h-[294px] sm:w-64 sm:h-[362px] md:w-76 md:h-[428px]'
-        : 'w-44 h-[248px] sm:w-56 sm:h-[316px] md:w-64 md:h-[360px]';
+        ? 'aspect-[240/340] h-[294px] sm:h-[362px] md:h-[428px] w-auto'
+        : 'aspect-[240/340] h-[248px] sm:h-[316px] md:h-[360px] w-auto';
 
   const rotationDeg = flipCount * 180;
 
@@ -445,6 +447,13 @@ export const RealisticSandclock: React.FC<RealisticSandclockProps> = ({
               <stop offset="100%" stopColor="#ffffff" stopOpacity="0.45" />
             </linearGradient>
 
+            <linearGradient id={`front-collar-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor={finishSpec.pillarDark} />
+              <stop offset="28%" stopColor={finishSpec.pillarLight} />
+              <stop offset="66%" stopColor={finishSpec.pillarMid} />
+              <stop offset="100%" stopColor={finishSpec.pillarDark} />
+            </linearGradient>
+
             <clipPath id={`inner-glass-${uid}`}>
               <path d={VESSEL_INNER_PATH} />
             </clipPath>
@@ -528,6 +537,42 @@ export const RealisticSandclock: React.FC<RealisticSandclockProps> = ({
             fill="none"
             stroke={`url(#glass-rim-${uid})`}
             strokeWidth="2.1"
+          />
+
+          {/* Stepped machined front collar sockets seating glass into top & bottom caps */}
+          <rect
+            x="62"
+            y={SANDCLOCK_TOP_SEAT_Y - 5.5}
+            width="116"
+            height="6.5"
+            rx="3.2"
+            fill={`url(#front-collar-${uid})`}
+          />
+          <rect
+            x="66"
+            y={SANDCLOCK_TOP_SEAT_Y - 4.8}
+            width="108"
+            height="1.4"
+            rx="0.7"
+            fill="#ffffff"
+            opacity="0.34"
+          />
+          <rect
+            x="62"
+            y={SANDCLOCK_BOTTOM_SEAT_Y - 1}
+            width="116"
+            height="6.5"
+            rx="3.2"
+            fill={`url(#front-collar-${uid})`}
+          />
+          <rect
+            x="66"
+            y={SANDCLOCK_BOTTOM_SEAT_Y - 0.3}
+            width="108"
+            height="1.4"
+            rx="0.7"
+            fill="#ffffff"
+            opacity="0.32"
           />
 
           {/* Subtle engraved millimeter ticks along the upper glass shoulder */}

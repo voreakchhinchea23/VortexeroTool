@@ -2101,7 +2101,7 @@ void (async () => {
       process.exit(1);
     }
   }
-  for (const token of ['devicePixelRatio', 'visibilitychange', 'prefers-reduced-motion', 'cancelAnimationFrame', 'ResizeObserver']) {
+  for (const token of ['aspect-[240/340]', 'devicePixelRatio', 'visibilitychange', 'prefers-reduced-motion', 'cancelAnimationFrame', 'ResizeObserver']) {
     if (!sandclockComponentSource.includes(token)) {
       console.error(`RealisticSandclock.tsx missing resource discipline token: ${token}`);
       process.exit(1);
